@@ -118,16 +118,57 @@ Override via the `:variables' of the my-gptel layer in .spacemacs.")
     (setq gptel-magit-backend
           (my-gptel//geoforge-backend "geoforge-nothink"
                                       :request-params '(:reasoning_effort "none")))
-    (advice-add 'gptel-magit--generate :around
-                #'my-gptel//guard-empty-staging)
+    (advice-add 'gptel-magit--generate :override
+                #'my-gptel//generate-commit-message)
     (gptel-magit-install)))
 
-(defun my-gptel//guard-empty-staging (orig-fn callback)
-  "Abort commit generation if the staging area is empty.
-gptel-magit summaries the staged diff (`--cached'); with nothing
-staged it sends an empty prompt, gets a 400 from the gateway, and
-then crashes on the nil response.  Guard it with a clear message
-instead."
-  (if (string-empty-p (magit-git-output "diff" "--cached"))
-      (user-error "No staged changes - stage files first (magit: s)")
-    (funcall orig-fn callback)))
+(defcustom my-gptel-diff-exclude-regexps '("\\.lock\\'")
+  "Regexps for staged file paths to leave out of the commit-message diff.
+Lockfiles carry no signal for a commit message but bloat the prompt
+\(uv.lock alone can add thousands of lines)."
+  :type '(repeat regexp)
+  :group 'my-gptel)
+
+(defcustom my-gptel-diff-max-chars 20000
+  "Maximum number of diff characters sent to generate a commit message.
+Longer diffs are truncated; a `--stat' summary of all files is always
+sent first, so the model still sees the full scope of the change."
+  :type 'integer
+  :group 'my-gptel)
+
+(defun my-gptel//staged-diff ()
+  "Return the staged diff minus files matching `my-gptel-diff-exclude-regexps'.
+Filters the staged file list and diffs only the rest, since magit's
+`--literal-pathspecs' rules out `:(exclude)' pathspec magic.  The diff
+is prefixed with a `--stat' summary and capped at
+`my-gptel-diff-max-chars'."
+  (let ((files (seq-remove
+                (lambda (f)
+                  (seq-some (lambda (re) (string-match-p re f))
+                            my-gptel-diff-exclude-regexps))
+                (magit-git-items "diff" "--cached" "--name-only" "-z"))))
+    (if (null files)
+        ""
+      (let ((stat (apply #'magit-git-output "diff" "--cached" "--stat" "--" files))
+            (diff (apply #'magit-git-output "diff" "--cached" "--" files)))
+        (concat stat "\n\n"
+                (if (> (length diff) my-gptel-diff-max-chars)
+                    (concat (substring diff 0 my-gptel-diff-max-chars)
+                            "\n[diff truncated]")
+                  diff))))))
+
+(defun my-gptel//generate-commit-message (callback)
+  "Replacement for `gptel-magit--generate' that drops excluded files.
+With nothing (or only lockfiles) staged, gptel-magit would send a blank
+prompt, get a 400 from the gateway, then crash on the nil response.
+Fail with a clear message instead, and don't format a failed response."
+  (let ((diff (my-gptel//staged-diff)))
+    (when (string-empty-p diff)
+      (user-error "No staged changes to summarize - stage files first (magit: s)"))
+    (gptel-magit--request diff
+      :system gptel-magit-commit-prompt
+      :context nil
+      :callback (lambda (response info)
+                  (if (stringp response)
+                      (funcall callback (gptel-magit--format-commit-message response))
+                    (message "gptel-magit failed: %s" (plist-get info :status)))))))
