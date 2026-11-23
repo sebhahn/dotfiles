@@ -5,11 +5,14 @@ import shlex
 import subprocess
 import mimetypes
 from collections import deque
+from datetime import datetime
 
 from ranger.container.file import File
-from ranger.core.loader import CommandLoader
+from ranger.core.loader import CommandLoader, Loadable
+from ranger.core.shared import FileManagerAware
 from ranger.api.commands import *
 from ranger.ext.get_executables import get_executables
+from ranger.ext.signals import SignalDispatcher
 
 class trash(Command):
     """Move selected files to the system trash via gio."""
@@ -595,3 +598,136 @@ class copy_to_clipboard(Command):
             fm.notify("Copied image to clipboard: %s" % f.basename)
         except Exception as exc:  # pylint: disable=broad-except
             fm.notify("Copy failed: %s" % exc, bad=True)
+
+
+class RsyncProgressTask(Loadable, SignalDispatcher, FileManagerAware):
+    """rsync task that parses --info=progress2 output into a live percent
+    shown in ranger's taskview ("w"). Runs several sources as one task.
+    """
+
+    progressbar_supported = True
+
+    def __init__(self, items, descr):
+        # items: list of (src_path, name, dest_path_or_remote)
+        SignalDispatcher.__init__(self)
+        Loadable.__init__(self, self.generate(), descr)
+        self.items = items
+        self.percent = 0
+        self.status = ""
+        self.finished = False
+        self.failed = None
+
+    def get_description(self):
+        if self.status:
+            return "%s: %s" % (self.description, self.status)
+        return self.description
+
+    def generate(self):
+        import select
+        n = len(self.items)
+        percent_re = re.compile(r"(\d+)%")
+        for i, (src, name, dest) in enumerate(self.items):
+            base = 100.0 * i / n
+            self.status = name
+            proc = subprocess.Popen(
+                ["rsync", "-a", "--info=progress2", src, dest],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+            )
+            fd = proc.stdout.fileno()
+            tail = ""
+            while proc.poll() is None:
+                yield
+                try:
+                    ready, _, _ = select.select([fd], [], [], 0.03)
+                    if ready:
+                        chunk = os.read(fd, 65536)
+                        if chunk:
+                            tail = (tail + chunk.decode("utf-8", "replace"))[-200:]
+                except (OSError, select.error):
+                    pass
+                match = None
+                for seg in tail.replace("\r", "\n").split("\n"):
+                    match = percent_re.search(seg) or match
+                if match:
+                    self.percent = base + float(match.group(1)) / n
+                    self.status = "%s %s" % (name, match.group(0))
+            rest = proc.stdout.read()
+            if rest:
+                tail = (tail + rest.decode("utf-8", "replace"))[-300:]
+            if proc.returncode != 0:
+                self.failed = "%s (exit %d): %s" % (
+                    name, proc.returncode, tail.strip().replace("\r", " "))
+                break
+            self.percent = 100.0 * (i + 1) / n
+        if self.failed is None:
+            self.percent = 100.0
+            self.status = ""
+        self.finished = True
+        self.signal_emit("after", process=None, loader=self)
+
+
+class rsync_shahn(Command):
+    """:rsync_shahn -
+    Sync the marked (or hovered) files/folders via rsync to
+    shahn:/home/shahn/rsync/<name>_<YYYYMMDD-HHMMSS>/ (one timestamped
+    remote folder per item).
+
+    With non-interactive ssh auth (key or ControlMaster) this runs as a
+    background task with live progress in the taskview ("w"). Otherwise it
+    falls back to the foreground terminal, where the password prompt and
+    rsync's progress are visible directly.
+    """
+
+    def execute(self):
+        items = self.fm.thistab.get_selection()
+        if not items:
+            self.fm.notify("No files selected.", bad=True)
+            return
+        ts = datetime.now().strftime("%Y%m%d-%H%M%S")
+        jobs = []
+        for item in items:
+            src = item.path
+            name = os.path.basename(src.rstrip("/"))
+            dest = "shahn:/home/shahn/rsync/%s_%s/" % (name, ts)
+            if os.path.isdir(src):
+                src += "/"
+            jobs.append((src, name, dest))
+
+        probe = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+             "shahn", "true"],
+            capture_output=True)
+        if probe.returncode == 0:
+            task = RsyncProgressTask(
+                jobs, "rsync -> shahn:~/rsync/*_%s" % ts)
+
+            def report(signal):
+                if signal.source.failed:
+                    self.fm.notify("rsync_shahn: FAILED %s"
+                                   % signal.source.failed, bad=True)
+                else:
+                    self.fm.notify("rsync_shahn: %d item(s) -> "
+                                   "shahn:/home/shahn/rsync/*_%s/"
+                                   % (len(jobs), ts))
+
+            task.signal_bind("after", report)
+            self.fm.loader.add(task)
+            return
+
+        # password auth: run in the foreground so the prompt is usable
+        failed = []
+        with self.fm.ui.suspend():
+            for src, name, dest in jobs:
+                print("\nrsync: %s -> %s" % (name, dest), flush=True)
+                res = subprocess.run(
+                    ["rsync", "-a", "--info=progress2,name0", src, dest])
+                if res.returncode != 0:
+                    failed.append(name)
+        if failed:
+            self.fm.notify("rsync_shahn: FAILED: %s" % ", ".join(failed),
+                           bad=True)
+        else:
+            self.fm.notify("rsync_shahn: %d item(s) -> "
+                           "shahn:/home/shahn/rsync/*_%s/" % (len(jobs), ts))
