@@ -704,9 +704,13 @@ class rsync_shahn(Command):
                 jobs, "rsync -> shahn:~/rsync/*_%s" % ts)
 
             def report(signal):
-                if signal.source.failed:
-                    self.fm.notify("rsync_shahn: FAILED %s"
-                                   % signal.source.failed, bad=True)
+                # The task emits the ``after`` signal with itself as ``loader``;
+                # ranger's Signal exposes it as ``signal.loader`` (there is no
+                # ``signal.source`` attribute).
+                failed = getattr(signal.loader, "failed", None)
+                if failed:
+                    self.fm.notify("rsync_shahn: FAILED %s" % failed,
+                                   bad=True)
                 else:
                     self.fm.notify("rsync_shahn: %d item(s) -> "
                                    "shahn:/home/shahn/rsync/*_%s/"
