@@ -60,7 +60,7 @@ Now write a commit message in the following template with no additional commenta
          :host "aqueduct.ai.datalab.tuwien.ac.at"
          :endpoint "/v1/chat/completions"
          :stream t
-         :models '(deepseek-v4-flash-284b coding)
+         :models '(deepseek-v4-vision-exp-284b coding)
          :key (lambda ()
                 (or (auth-source-pick-first-password :host "datalab")
                     (user-error "No auth-source entry for host \"datalab\"")))
@@ -72,7 +72,7 @@ Now write a commit message in the following template with no additional commenta
          :host "forge.geo.tuwien.ac.at"
          :endpoint "/api/v1/chat/completions"
          :stream t
-         :models '(qwen gemma4)
+         :models '(inkling)
          :key (lambda ()
                 (or (auth-source-pick-first-password :host "geoforge")
                     (user-error "No auth-source entry for host \"geoforge\"")))
@@ -105,7 +105,7 @@ the case unless you sent from a point above earlier turns."
               #'my-gptel//goto-prompt-after-response)
     (setq gptel-include-reasoning nil
           gptel-backend (my-gptel//geoforge-backend "geoforge")
-          gptel-model 'qwen)))
+          gptel-model 'inkling)))
 
 (defun my-gptel/init-gptel-magit ()
   (defvar my-gptel-commit-prompt my-gptel--default-commit-prompt
