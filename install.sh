@@ -37,3 +37,4 @@ stow wezterm
 stow config
 stow spacemacs
 stow misc
+stow --no-folding pi
