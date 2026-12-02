@@ -97,6 +97,7 @@ This function should only modify configuration layer settings."
      my-typst
      my-fabric
      my-pi
+     my-rexel
      my-writing-coach
      (org
       :packages
@@ -154,7 +155,8 @@ This function should only modify configuration layer settings."
                                       ement)
 
    ;; A list of packages that cannot be updated.
-   dotspacemacs-frozen-packages '()
+   ;; The 2026 websocket from MELPA stops terminal echo in rexel
+   dotspacemacs-frozen-packages '(websocket)
 
    ;; A list of packages that will not be installed and loaded.
    dotspacemacs-excluded-packages '(vi-tilde-fringe
