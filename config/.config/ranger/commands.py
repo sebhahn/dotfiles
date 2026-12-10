@@ -4,6 +4,7 @@ import os.path
 import shlex
 import subprocess
 import mimetypes
+from threading import Thread
 from collections import deque
 from datetime import datetime
 
@@ -12,6 +13,7 @@ from ranger.core.loader import CommandLoader, Loadable
 from ranger.core.shared import FileManagerAware
 from ranger.api.commands import *
 from ranger.ext.get_executables import get_executables
+from ranger.ext.human_readable import human_readable
 from ranger.ext.signals import SignalDispatcher
 
 class trash(Command):
@@ -735,3 +737,159 @@ class rsync_shahn(Command):
         else:
             self.fm.notify("rsync_shahn: %d item(s) -> "
                            "shahn:/home/shahn/rsync/*_%s/" % (len(jobs), ts))
+
+
+class cumulative_size(Command):
+    """:cumulative_size
+
+    Calculate the cumulative size of the selection (or hovered file) with
+    parallel du processes, polled through the loader so the UI stays
+    responsive. Drop-in replacement for the built-in get_cumulative_size.
+    """
+
+    def execute(self):
+        targets = list(self.fm.thistab.get_selection() or ())
+        if not targets:
+            return
+        paths = [f.path for f in targets]
+
+        nproc = os.cpu_count() or 4
+        try:
+            proc = subprocess.Popen(
+                ["xargs", "-0", "-n", "1", "-P", str(nproc),
+                 "du", "-s", "--apparent-size", "--block-size=1", "-0"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL)
+        except OSError as err:
+            self.fm.notify("cumulative_size: %s" % err, bad=True)
+            return
+
+        # feed paths from a thread so a full stdout pipe cannot deadlock us
+        def feed():
+            try:
+                proc.stdin.write(b"\0".join(os.fsencode(p) for p in paths)
+                                 + b"\0")
+                proc.stdin.close()
+            except OSError:
+                pass
+
+        Thread(target=feed, daemon=True).start()
+
+        def apply_sizes():
+            out = proc.stdout.read()
+            code = proc.wait()
+            if code != 0:
+                self.fm.notify("cumulative_size: du failed (exit %d)"
+                               % proc.returncode, bad=True)
+                return
+            dirsize = {}
+            for line in out.decode(errors="replace").split("\0"):
+                size, _, p = line.partition("\t")
+                if p:
+                    try:
+                        dirsize[os.path.abspath(p)] = int(size)
+                    except ValueError:
+                        pass
+            for fobj in targets:
+                size = dirsize.get(fobj.path)
+                if size is None:
+                    continue
+                if fobj.is_directory:
+                    fobj.cumulative_size_calculated = True
+                fobj.size = size
+                fobj.infostring = (("-> " if fobj.is_link else " ")
+                                   + human_readable(size))
+            self.fm.ui.status.request_redraw()
+            self.fm.ui.redraw_main_column()
+
+        def load():
+            while proc.poll() is None:
+                yield
+            apply_sizes()
+
+        self.fm.loader.add(Loadable(load(), "du: sizes"))
+
+
+class subfolder_sizes(Command):
+    """:subfolder_sizes
+
+    Calculate the cumulative size of every subfolder of the selected folder
+    (or the current folder if nothing selected), so the sizes are already
+    shown when you enter it with l.
+
+    Runs one "du -s" per subfolder, all in parallel via xargs -P, polled
+    through the loader so the UI stays responsive.
+    """
+
+    def execute(self):
+        targets = [f for f in (self.fm.thistab.get_selection() or ())
+                   if f.is_directory and not f.is_link]
+        if not targets:
+            if self.fm.thisdir is None:
+                return
+            targets = [self.fm.thisdir]
+
+        for fobj in targets:
+            self._size_subfolders(fobj.path)
+
+    def _size_subfolders(self, path):
+        d = self.fm.get_directory(path)
+        d.load_content(schedule=False)
+        subs = [sub.path for sub in d.files_all
+                if sub.is_directory and not sub.is_link]
+        if not subs:
+            return
+
+        nproc = os.cpu_count() or 4
+        try:
+            proc = subprocess.Popen(
+                ["xargs", "-0", "-n", "1", "-P", str(nproc),
+                 "du", "-s", "--apparent-size", "--block-size=1", "-0"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL)
+        except OSError as err:
+            self.fm.notify("subfolder_sizes: %s" % err, bad=True)
+            return
+
+        # feed paths from a thread so a full stdout pipe cannot deadlock us
+        def feed():
+            try:
+                proc.stdin.write(b"\0".join(os.fsencode(p) for p in subs) + b"\0")
+                proc.stdin.close()
+            except OSError:
+                pass
+
+        Thread(target=feed, daemon=True).start()
+
+        def apply_sizes():
+            out = proc.stdout.read()
+            code = proc.wait()
+            if code != 0:
+                self.fm.notify("subfolder_sizes: du failed (exit %d)"
+                               % proc.returncode, bad=True)
+                return
+            dirsize = {}
+            for line in out.decode(errors="replace").split("\0"):
+                size, _, p = line.partition("\t")
+                if p:
+                    try:
+                        dirsize[os.path.abspath(p)] = int(size)
+                    except ValueError:
+                        pass
+            for sub in d.files_all:
+                if sub.is_directory and not sub.is_link:
+                    size = dirsize.get(sub.path)
+                    if size is None:
+                        continue
+                    sub.cumulative_size_calculated = True
+                    sub.size = size
+                    sub.infostring = " " + human_readable(size)
+            self.fm.ui.status.request_redraw()
+            self.fm.ui.redraw_main_column()
+
+        def load():
+            while proc.poll() is None:
+                yield
+            apply_sizes()
+
+        self.fm.loader.add(Loadable(load(), "du: %s" % path))
