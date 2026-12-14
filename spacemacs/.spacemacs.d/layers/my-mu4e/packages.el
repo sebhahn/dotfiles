@@ -131,21 +131,15 @@
     :config
     (setq mu4e-change-filenames-when-moving t)
 
-    ;; Send via msmtp: an external SMTP client that does TLS itself.  It validates
-    ;; the server cert against the system CA bundle (not a pinned fingerprint), so
-    ;; a cert renewal from the same CA is accepted automatically -- no per-send
-    ;; warm-up or manual cert-acceptance prompt.
-    ;; The account comes from `account default : tu' in ~/.msmtprc, and the
-    ;; password from ~/.authinfo.gpg via the `passwordeval' helper.  Sending is
-    ;; asynchronous: the message body is handed to a child Emacs which runs msmtp,
-    ;; so the UI does not block.  A child error (e.g. msmtp failing) is re-signaled
-    ;; in this Emacs by the async package, so it shows up as a message.
     (defun my/mu4e-send-using-msmtp ()
       "Send the current message via msmtp asynchronously."
       (interactive)
-      (let ((to          (message-field-value "To"))
-            (buf-content (buffer-substring-no-properties
-                          (point-min) (point-max))))
+      (let* ((to        (message-field-value "To"))
+             (buf-content (replace-regexp-in-string
+                           (concat "^" (regexp-quote mail-header-separator) "\n")
+                           "\n"
+                           (buffer-substring-no-properties
+                            (point-min) (point-max)))))
         (message "Sending via msmtp to %s..." to)
         (async-start
          `(lambda ()
@@ -466,7 +460,7 @@ filter it (org-contacts' own collection function ignores
              ;; a missing group doesn't error.
              (props (and entry (nth 2 entry)))
              (emails (and props
-                           (cdr (assoc-string org-contacts-email-property props)))))
+                          (cdr (assoc-string org-contacts-email-property props)))))
         (when emails (insert emails))))
 
     (spacemacs/set-leader-keys-for-major-mode 'mu4e-compose-mode
