@@ -345,12 +345,14 @@ refresh in flight reports when it finishes."
         [("State" 11 nil) ("Session" 13 nil) ("Title" 20 nil) ("Info" 0 nil)]
         tabulated-list-sort-key nil
         tabulated-list-entries #'rexel-dashboard--entries)
-  ;; Gentle vertical breathing room between rows.
-  (setq-local line-spacing 0.4)
   ;; The header line shows the refresh time and keys, so the column titles
   ;; go in the buffer.
   (setq-local tabulated-list-use-header-line nil)
   (tabulated-list-init-header)
+  ;; A leading blank line gives a gap between the header banner and the
+  ;; column titles.
+  (setq-local tabulated-list--header-string
+              (concat "\n" (or tabulated-list--header-string "")))
   (rexel-dashboard--set-header))
 
 (defun rexel-dashboard--print ()
@@ -359,9 +361,12 @@ Redrawing in an unselected window would lose that window's point."
   (with-selected-window (or (get-buffer-window nil t) (selected-window))
     (with-current-buffer rexel-dashboard-buffer-name
       (tabulated-list-print t)
-      ;; Skip the column titles.
+      ;; On the first display, skip the leading blank line and column titles
+      ;; to land on the first entry.
       (when (and (bobp) (not (tabulated-list-get-id)))
-        (forward-line 1)))))
+        (goto-char (point-min))
+        (while (and (not (eobp)) (not (tabulated-list-get-id)))
+          (forward-line 1))))))
 
 (defun rexel-dashboard-refresh ()
   "Refresh the dashboard buffer."
