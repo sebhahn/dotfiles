@@ -55,29 +55,49 @@ Blocks without a status, such as plain shells, are hidden when set."
 
 (defcustom rexel-dashboard-display-action
   '(display-buffer-in-side-window
-    (side . left) (slot . 0) (window-width . 0.28) (dedicated . t))
+    (side . left) (slot . 0) (window-width . 0.32) (dedicated . t))
   "Display-buffer action used to show the dashboard."
   :type 'sexp)
 
 (defface rexel-dashboard-working
-  '((t :inherit font-lock-builtin-face))
+  '((t :foreground "#61AFEF" :weight bold))
   "Face for blocks that are working.")
 
 (defface rexel-dashboard-idle
-  '((t :inherit success))
+  '((t :foreground "#98C379"))
   "Face for blocks that are idle.")
 
-(defface rexel-dashboard-attention
-  '((t :inherit error))
-  "Face for blocks that are blocked or failed.")
+(defface rexel-dashboard-blocked
+  '((t :foreground "#D19A66" :weight bold))
+  "Face for blocks that are blocked.")
+
+(defface rexel-dashboard-error
+  '((t :foreground "#E06C75" :weight bold))
+  "Face for blocks that failed.")
 
 (defface rexel-dashboard-done
-  '((t :inherit font-lock-comment-face))
+  '((t :foreground "#5C6370"))
   "Face for blocks that are done.")
 
 (defface rexel-dashboard-none
   '((t :inherit shadow))
   "Face for blocks without status, and secondary text.")
+
+(defface rexel-dashboard-session
+  '((t :foreground "#C678DD"))
+  "Face for session labels.")
+
+(defface rexel-dashboard-title
+  '((t :foreground "#ABB2BF"))
+  "Face for block titles.")
+
+(defface rexel-dashboard-progress
+  '((t :foreground "#56B6C2"))
+  "Face for progress bars.")
+
+(defface rexel-dashboard-header
+  '((t :foreground "#C678DD" :weight bold))
+  "Face for the dashboard header.")
 
 (defvar rexel-dashboard--data nil
   "Blocks to show, as alists parsed from the collector.")
@@ -214,31 +234,50 @@ refresh in flight reports when it finishes."
 
 ;;; Display
 
+(defconst rexel-dashboard--state-icons
+  '(("blocked" . "▲")
+    ("error" . "✗")
+    ("working" . "◐")
+    ("idle" . "●")
+    ("done" . "✓"))
+  "Icons for each program state, keyed by state.")
+
 (defun rexel-dashboard--state-cell (record)
-  "Return RECORD's state as a propertized column."
-  (let ((state (alist-get 'state record))
-        text face)
-    (pcase state
-      ("blocked" (setq text "blocked" face 'rexel-dashboard-attention))
-      ("working" (setq text "working" face 'rexel-dashboard-working))
-      ("idle" (setq text "idle" face 'rexel-dashboard-idle))
-      ("done" (setq text "done" face 'rexel-dashboard-done))
-      ("error" (setq text "error" face 'rexel-dashboard-attention))
-      (_ (setq text "-" face 'rexel-dashboard-none)))
-    (propertize text 'face face)))
+  "Return RECORD's state as a propertized column with an icon."
+  (let* ((state (alist-get 'state record))
+         (icon (or (cdr (assoc state rexel-dashboard--state-icons)) "·"))
+         (face (pcase state
+                 ("blocked" 'rexel-dashboard-blocked)
+                 ("working" 'rexel-dashboard-working)
+                 ("idle" 'rexel-dashboard-idle)
+                 ("done" 'rexel-dashboard-done)
+                 ("error" 'rexel-dashboard-error)
+                 (_ 'rexel-dashboard-none))))
+    (concat (propertize (concat icon " ") 'face face)
+            (propertize (or state "-") 'face face))))
+
+(defun rexel-dashboard--progress-bar (progress)
+  "Return a colored progress bar for PROGRESS, a number 0-100."
+  (let* ((width 10)
+         (filled (min width (max 0 (round (* (/ (float progress) 100.0) width))))))
+    (propertize (concat (make-string filled ?█)
+                        (make-string (- width filled) ?░)
+                        (format " %3d%%" progress))
+                'face 'rexel-dashboard-progress)))
 
 (defun rexel-dashboard--info-cell (record)
-  "Return what RECORD is blocked on, and its message or progress, dimmed."
+  "Return RECORD's info: a progress bar, or what it is blocked on, dimmed."
   (let* ((progress (alist-get 'progress record))
-         (text (string-join
-                (delq nil (list (alist-get 'kind record)
-                                (or (alist-get 'msg record)
-                                    (and progress (format "%s%%" progress)))))
-                ": "))
-         (text (if (> (length text) 48)
-                   (concat (substring text 0 45) "...")
-                 text)))
-    (propertize text 'face 'rexel-dashboard-none)))
+         (kind (alist-get 'kind record))
+         (msg (alist-get 'msg record)))
+    (if (and (numberp progress) (<= 0 progress 100))
+        (concat (rexel-dashboard--progress-bar progress)
+                (when kind (propertize (concat " " kind) 'face 'rexel-dashboard-none)))
+      (let ((text (string-join (delq nil (list kind msg)) ": ")))
+        (propertize (if (> (length text) 44)
+                        (concat (substring text 0 41) "...")
+                      text)
+                    'face 'rexel-dashboard-none)))))
 
 (defun rexel-dashboard--entries ()
   "Return the blocks of the last refresh as `tabulated-list-entries'."
@@ -248,32 +287,62 @@ refresh in flight reports when it finishes."
                               'rexel-dashboard-block (alist-get 'block record))
                   (vector (rexel-dashboard--state-cell record)
                           (propertize (or (alist-get 'label record) "")
-                                      'face 'rexel-dashboard-none)
-                          (or (alist-get 'title record) "")
+                                      'face 'rexel-dashboard-session)
+                          (propertize (or (alist-get 'title record) "")
+                                      'face 'rexel-dashboard-title)
                           (rexel-dashboard--info-cell record))))
           (rexel-dashboard--sort-and-filter rexel-dashboard--data)))
+
+(defun rexel-dashboard--summary ()
+  "Return a colored summary of the current blocks by state."
+  (let ((working 0) (idle 0) (blocked 0) (done 0) (error 0))
+    (dolist (r rexel-dashboard--data)
+      (pcase (alist-get 'state r)
+        ("working" (setq working (1+ working)))
+        ("idle" (setq idle (1+ idle)))
+        ("blocked" (setq blocked (1+ blocked)))
+        ("done" (setq done (1+ done)))
+        ("error" (setq error (1+ error)))))
+    (let (parts)
+      (dolist (spec '(("blocked" . rexel-dashboard-blocked)
+                      ("error" . rexel-dashboard-error)
+                      ("working" . rexel-dashboard-working)
+                      ("idle" . rexel-dashboard-idle)
+                      ("done" . rexel-dashboard-done)))
+        (let ((n (pcase (car spec)
+                   ("blocked" blocked) ("error" error) ("working" working)
+                   ("idle" idle) ("done" done))))
+          (when (> n 0)
+            (push (propertize (format "%d %s" n (car spec))
+                              'face (cdr spec))
+                  parts))))
+      (concat
+       (when parts (concat "  " (string-join (nreverse parts) " · ")))
+       (format "  ·  %d total" (length rexel-dashboard--data))))))
 
 (defun rexel-dashboard--set-header ()
   "Say in the header line when the dashboard was refreshed."
   (setq header-line-format
-        (concat
-         "Rex"
+        (list
+         (propertize "REXEL" 'face 'rexel-dashboard-header)
          (if rexel-dashboard--refresh-time
-             (format-time-string " %H:%M:%S" rexel-dashboard--refresh-time)
-           "")
+             (concat "  " (format-time-string "%H:%M:%S" rexel-dashboard--refresh-time))
+           "  --:--:--")
+         (rexel-dashboard--summary)
          (if rexel-dashboard--error
              (propertize (concat " " (string-replace "%" "%%" rexel-dashboard--error))
-                         'face 'rexel-dashboard-attention)
+                         'face 'rexel-dashboard-error)
            "")
-         (if rexel-dashboard-pi-only " [status only]" "")
-         "  RET open, g, p filter, q")))
+         (if rexel-dashboard-pi-only "  [status only]" "")
+         (propertize "  RET open · g refresh · p filter · q quit"
+                     'face 'rexel-dashboard-none))))
 
-(define-derived-mode rexel-dashboard-mode tabulated-list-mode "Rex-Dashboard"
+(define-derived-mode rexel-dashboard-mode tabulated-list-mode "Rexel"
   "Major mode of the Rex block dashboard."
   ;; The last column is never cut.  Its width of 0 keeps long titles from
   ;; spilling into it.
   (setq tabulated-list-format
-        [("State" 7 nil) ("Session" 11 nil) ("Title" 12 nil) ("Info" 0 nil)]
+        [("State" 11 nil) ("Session" 13 nil) ("Title" 20 nil) ("Info" 0 nil)]
         tabulated-list-sort-key nil
         tabulated-list-entries #'rexel-dashboard--entries)
   ;; The header line shows the refresh time and keys, so the column titles
