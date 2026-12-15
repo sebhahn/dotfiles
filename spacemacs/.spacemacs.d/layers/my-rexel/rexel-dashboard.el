@@ -55,7 +55,7 @@ Blocks without a status, such as plain shells, are hidden when set."
 
 (defcustom rexel-dashboard-display-action
   '(display-buffer-in-side-window
-    (side . left) (slot . 0) (window-width . 0.32) (dedicated . t))
+    (side . left) (slot . 0) (window-width . 0.36) (dedicated . t))
   "Display-buffer action used to show the dashboard."
   :type 'sexp)
 
@@ -342,7 +342,7 @@ refresh in flight reports when it finishes."
   ;; The last column is never cut.  Its width of 0 keeps long titles from
   ;; spilling into it.
   (setq tabulated-list-format
-        [("State" 11 nil) ("Session" 13 nil) ("Title" 20 nil) ("Info" 0 nil)]
+        [("State" 14 nil) ("Session" 20 nil) ("Title" 30 nil) ("Info" 0 nil)]
         tabulated-list-sort-key nil
         tabulated-list-entries #'rexel-dashboard--entries)
   ;; The header line shows the refresh time and keys, so the column titles
