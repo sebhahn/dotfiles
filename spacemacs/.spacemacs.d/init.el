@@ -991,6 +991,12 @@ is nil.  Grep-like buffers are left alone."
     (setq markdown-fontify-code-blocks-natively t
           markdown-enable-math t))
 
+  ;; ghostel: keep TUI apps (btop, htop, yazi) snappy by skipping the
+  ;; per-frame plain-text link scan of repainted regions.
+  (with-eval-after-load 'ghostel
+    (setq ghostel-enable-url-detection nil
+          ghostel-enable-file-detection nil))
+
   (spacemacs/set-leader-keys "jd" 'consult-dir)
 
   (add-hook 'spacemacs-post-user-config-hook

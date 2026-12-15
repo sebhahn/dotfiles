@@ -54,10 +54,13 @@
     ;; In a project, M-x rexel uses the project's session
     (rexel-default-session-function #'rexel-project-session-label)
     ;; Programs like pi animate while they work, and each redraw of a large
-    ;; window is slow: no second spinner in the mode line, at most 4 redraws/s
-    (ghostel-spinner-type nil)
-    (ghostel-adaptive-fps nil)
-    (ghostel-timer-delay 0.25))
+    ;; window is slow: no second spinner in the mode line, at most 4 redraws/s.
+    ;; Buffer-local (rexel-block-mode-hook) so plain ghostel buffers (btop,
+    ;; shells) keep the snappy defaults (30 fps, adaptive fps).
+    :hook (rexel-block-mode . (lambda ()
+                                (setq-local ghostel-spinner-type nil
+                                            ghostel-adaptive-fps nil
+                                            ghostel-timer-delay 0.25))))
   ;; Dashboard of Rex blocks with their program status (pi sessions),
   ;; bound to SPC o R and C-c C-r D
   (add-to-list 'load-path
