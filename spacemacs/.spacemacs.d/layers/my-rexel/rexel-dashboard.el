@@ -28,6 +28,7 @@
 
 (require 'json)
 (require 'time-date)
+(require 'hl-line)
 
 (defvar rexel-prefix-map)
 (declare-function rexel--hosts "rexel")
@@ -353,6 +354,8 @@ refresh in flight reports when it finishes."
   ;; column titles.
   (setq-local tabulated-list--header-string
               (concat "\n" (or tabulated-list--header-string "")))
+  ;; Highlight the current row so the cursor is not the only indicator.
+  (hl-line-mode 1)
   (rexel-dashboard--set-header))
 
 (defun rexel-dashboard--print ()
