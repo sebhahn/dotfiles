@@ -175,8 +175,8 @@
       (setq org-startup-folded t)
       (setq org-hide-leading-stars t)
 
-      (setq org-ditaa-jar-path "~/ownCloud/org/bin/ditaa.jar")
-      (setq org-plantuml-jar-path "~/ownCloud/org/bin/plantuml.jar")
+      (setq org-ditaa-jar-path (expand-file-name "~/bin/ditaa.jar"))
+      (setq org-plantuml-jar-path (expand-file-name "~/bin/plantuml.jar"))
       (setq org-contacts-files (list "~/ownCloud/org/roam/areas/agenda/contacts.org"))
 
       (setq org-journal-dir "~/ownCloud/org/roam/areas/agenda/journal")
