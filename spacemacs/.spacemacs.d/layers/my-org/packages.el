@@ -482,6 +482,9 @@
                ((agenda ""
                         ((org-agenda-show-log t)
                          (org-agenda-log-mode-items '(clock))))
+                (my/org-agenda-upcoming 7
+                                        ((org-agenda-prefix-format
+                                          "  %(my/org-agenda-upcoming-prefix)%-12:c%-12t% s")))
                 (tags-todo "DEADLINE<=\"<+90d>\""
                            ((org-agenda-overriding-header "Deadlines (next 3 months)")
                             (org-agenda-todo-list-sublevels nil)

@@ -60,9 +60,7 @@ This function should only modify configuration layer settings."
      compleseus
      csv
      my-org
-     (emacs-lisp
-      :variables
-      emacs-lisp-enable-flycheck t)
+     emacs-lisp
      (elfeed
       :variables
       rmh-elfeed-org-files (list "~/ownCloud/org/elfeed/elfeed.org")
@@ -89,6 +87,7 @@ This function should only modify configuration layer settings."
      my-mermaid
      multiple-cursors
      my-consult
+     my-gcal
      my-gptel
      my-mu4e
      my-television
@@ -134,8 +133,7 @@ This function should only modify configuration layer settings."
      tmux
      (version-control
       :variables
-      version-control-diff-tool 'git-gutter
-      version-control-global-margin t)
+      version-control-diff-tool 'git-gutter)
      xclipboard
      yaml
      )
@@ -663,15 +661,6 @@ If you are unsure, try setting them in `dotspacemacs/user-config' first."
   ;; (setq byte-compile-warnings '(cl-functions))
   (add-to-list 'custom-theme-load-path "~/.spacemacs.d/atom-one-dark-theme")
 
-  ;; org-contacts 20260915 marks `(when org-contacts-capf-completing ...)' with
-  ;; an `;;;###autoload' cookie, but its defcustom sits further down the same
-  ;; file.  The generated autoloads file therefore reads the variable before it
-  ;; exists and startup reports "Error loading autoloads: (void-variable
-  ;; org-contacts-capf-completing)".  Defining it here, before package
-  ;; autoloads are loaded, keeps the form harmless.  Set to t to let
-  ;; org-contacts add its completion-at-point function to org-mode.
-  (defvar org-contacts-capf-completing nil)
-
   (setq org-enable-roam-protocol t)
 
   (defun dotfiles/machine-location ()
@@ -711,26 +700,6 @@ before packages are loaded."
   ;; between tiled windows.
   (setq frame-resize-pixelwise t)
 
-  ;; Emacs 31+ warns when loading .el files that lack a lexical-binding cookie,
-  ;; and company-statistics rewrites its cache file without one on every save,
-  ;; so any cookie added by hand is lost.  Fix it at the source: re-insert the
-  ;; cookie after each save so the warning never fires (instead of masking it
-  ;; with `warning-suppress-types', which would hide other such warnings too).
-  (with-eval-after-load 'company-statistics
-    (defun my/company-statistics--add-lexbind-cookie ()
-      "Prepend a `lexical-binding' cookie to the statistics cache file."
-      (when (file-exists-p company-statistics-file)
-        (with-temp-buffer
-          (set-buffer-multibyte nil)
-          (insert-file-contents company-statistics-file)
-          (goto-char (point-min))
-          (unless (re-search-forward "lexical-binding" nil t)
-            (insert ";;; -*- lexical-binding: t -*-\n")
-            (let ((coding-system-for-write 'binary))
-              (write-region (point-min) (point-max) company-statistics-file))))))
-    (advice-add 'company-statistics--save :after
-                #'my/company-statistics--add-lexbind-cookie))
-
   ;; vterm: work around emacs-libvterm's broken icrnl detection with zsh.
   ;; `vterm-send-return' inspects `vterm--get-icrnl', which reports ICRNL as
   ;; on for zsh, so it sends LF -- but zsh only submits a line on CR.  Badly,
@@ -754,11 +723,6 @@ before packages are loaded."
 
   (setq user-full-name "Sebastian Hahn"
         user-mail-address "sebastian.hahn@geo.tuwien.ac.at")
-
-  ;; dasel v3 changed its CLI; update pet's arguments to match
-  (with-eval-after-load 'pet
-    (setq pet-toml-to-json-program-arguments '("-i" "toml" "-o" "json")
-          pet-yaml-to-json-program-arguments '("-i" "yaml" "-o" "json")))
 
   ;; The spacemacs python layer forces `python-shell-interpreter' to an absolute
   ;; system ipython3 (its :config runs `python-setup-shell' whenever the value
@@ -911,9 +875,9 @@ is nil.  Grep-like buffers are left alone."
         doom-modeline-irc nil
         doom-modeline-lsp t
         doom-modeline-indent-info nil
-        doom-modeline-checker-simple-format nil)
+        doom-modeline-check 'full)
 
-  (setq doom-modeline-env-enable-python nil)
+  (setq doom-modeline-env-version nil)
   (setq mu4e-modeline-all-read '("R:" . "\U000f01f0 "))
 
   ;; modeline shortcuts
@@ -1016,7 +980,7 @@ is nil.  Grep-like buffers are left alone."
   (spacemacs/set-leader-keys "cc" #'projectile-compile-project)
 
   ;; Centered writing layout: larger font, centered text, fixed visible width.
-  ;; SPC w c w is scale 2 / 80 columns, SPC w c W scale 1 / 100; add further
+  ;; SPC w c w is scale 1 / 100 columns, SPC w c W scale 2 / 80; add further
   ;; presets by wrapping `my/writing-layout-toggle' in a command of its own.
   ;;
   ;; `visual-fill-column-adjust-for-text-scale' has to be off here: on Emacs 29+

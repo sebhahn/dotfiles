@@ -52,6 +52,48 @@ prefix argument (or when ACTIVE is non-nil) insert an active one."
   (let ((deadline (org-entry-get nil "DEADLINE")))
     (if deadline (format "%s: " (substring deadline 1 11)) "")))
 
+(defun my/org-agenda-upcoming-prefix ()
+  "Return the date being collected for the agenda as an agenda prefix."
+  (format-time-string "%a %Y-%m-%d: "
+                      (org-time-from-absolute org-agenda-current-date)))
+
+(defun my/org-agenda-upcoming (days)
+  "Agenda block with the events of the DAYS days after the displayed one.
+Events are entries with a plain active timestamp; deadlines and
+scheduled tasks are left out.  An event over several days is listed
+once, and not at all if it is already running on the displayed day.
+Insert nothing if there are no events or if the agenda block above
+does not show a single day."
+  (when (eq org-agenda-current-span 'day)
+    (org-compile-prefix-format 'agenda)
+    (org-set-sorting-strategy 'agenda)
+    (let ((files (org-agenda-files nil 'ifmode))
+          (day org-starting-day)
+          seen lines)
+      (dotimes (n (1+ days))
+        (let ((date (calendar-gregorian-from-absolute (+ day n)))
+              entries)
+          (dolist (file files)
+            (dolist (entry (org-agenda-get-day-entries file date :timestamp))
+              (let ((block (and (equal (get-text-property 0 'type entry) "block")
+                                (get-text-property 0 'org-hd-marker entry))))
+                (unless (and block (member block seen))
+                  (when block (push block seen))
+                  (push entry entries)))))
+          ;; n = 0 is the displayed day, only needed to fill `seen'
+          (when (and entries (> n 0))
+            (push (org-agenda-finalize-entries (nreverse entries) 'agenda)
+                  lines))))
+      (when lines
+        (org-agenda-prepare)
+        (let ((start (point)))
+          (insert (propertize (format "Upcoming events (next %d days)" days)
+                              'face 'org-agenda-structure)
+                  "\n")
+          (org-agenda-mark-header-line start)
+          (insert (string-join (nreverse lines) "\n") "\n")
+          (add-text-properties start (point) '(org-agenda-type tags)))))))
+
 (defun my/org-agenda-ia-timestamp (&optional entry)
   "Return the inactive timestamp of the entry at point.
 With agenda line ENTRY, return the timestamp of the entry it points to.
