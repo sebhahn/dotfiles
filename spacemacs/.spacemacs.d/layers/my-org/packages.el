@@ -98,7 +98,16 @@
       (spacemacs/set-leader-keys-for-major-mode 'org-agenda-mode
         "r" 'org-agenda-clockreport-mode
         "t" 'spacemacs/org-agenda-transient-state/body
-        "k" 'org-agenda-show-clocking-issues)
+        "k" 'org-agenda-show-clocking-issues
+        "u" 'my/org-agenda-toggle-upcoming
+        "w" 'my/org-agenda-toggle-week
+        "n" 'org-agenda-forward-block
+        "p" 'org-agenda-backward-block
+        "f" 'org-agenda-filter-by-category
+        "x" 'org-agenda-filter-remove-all
+        "z" 'org-agenda-add-note
+        "j" 'org-agenda-clock-goto
+        "g" 'my/gcal-sync)
 
       (spacemacs/declare-prefix "ok" "org-clock")
       (spacemacs/set-leader-keys
@@ -400,6 +409,8 @@
                 'append)
 
       (add-hook 'org-agenda-finalize-hook #'my/org-agenda-remove-empty-block-headers)
+      (add-hook 'org-agenda-finalize-hook #'my/org-agenda-upcoming-show-dates)
+      (advice-add 'org-agenda-filter-apply :after #'my/org-agenda-upcoming-show-dates)
 
       (setq org-archive-mark-done nil)
       (setq org-archive-location "~/ownCloud/org/roam/areas/agenda/archive/%s_archive::* Archived Tasks")
@@ -484,7 +495,7 @@
                          (org-agenda-log-mode-items '(clock))))
                 (my/org-agenda-upcoming 7
                                         ((org-agenda-prefix-format
-                                          "  %(my/org-agenda-upcoming-prefix)%-12:c%-12t% s")))
+                                          "                %-14t%-8c% s")))
                 (tags-todo "DEADLINE<=\"<+90d>\""
                            ((org-agenda-overriding-header "Deadlines (next 3 months)")
                             (org-agenda-todo-list-sublevels nil)

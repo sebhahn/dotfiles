@@ -52,47 +52,145 @@ prefix argument (or when ACTIVE is non-nil) insert an active one."
   (let ((deadline (org-entry-get nil "DEADLINE")))
     (if deadline (format "%s: " (substring deadline 1 11)) "")))
 
-(defun my/org-agenda-upcoming-prefix ()
-  "Return the date being collected for the agenda as an agenda prefix."
-  (format-time-string "%a %Y-%m-%d: "
-                      (org-time-from-absolute org-agenda-current-date)))
+(defun my/org-agenda-upcoming-entry (entry)
+  "Return agenda line ENTRY laid out in columns for the upcoming events.
+The columns are the date, left blank here, the time, the category and
+the title, with the day count of a multi-day event after the title."
+  (let* ((props (text-properties-at 0 entry))
+         (title (substring entry (- (length entry)
+                                    (length (plist-get props 'txt)))))
+         (extra (plist-get props 'extra))
+         (count (and (string-match "([0-9]+/[0-9]+)" extra)
+                     (concat " " (match-string 0 extra))))
+         (time (string-trim (plist-get props 'time) nil "\\.+")))
+    (when count
+      (let ((end (or (string-match org-tag-group-re title) (length title))))
+        (setq title (concat (substring title 0 end)
+                            (apply #'propertize count props)
+                            (substring title end)))))
+    (concat (apply #'propertize
+                   (format "%16s%-14s%-8s" ""
+                           (if (equal time "") "all day"
+                             (replace-regexp-in-string
+                              "\\b[0-9]:" "0\\&" time))
+                           (plist-get props 'org-category))
+                   props)
+            title)))
+
+(defun my/org-agenda-upcoming-day (date entries)
+  "Return the agenda lines of DATE, a Gregorian date list, with its ENTRIES.
+The last line holds a dash, for when there is no entry to show.  Every line
+has the date as text property; `my/org-agenda-upcoming-show-dates' displays it."
+  (let ((label (format-time-string
+                "%a %d %b"
+                (org-time-from-absolute
+                 (calendar-absolute-from-gregorian date))))
+        (org-agenda-sort-notime-is-late nil)) ; all-day events first
+    (propertize
+     (concat (when entries
+               (concat (org-agenda-finalize-entries
+                        (mapcar #'my/org-agenda-upcoming-entry entries) 'agenda)
+                       "\n"))
+             (make-string 16 ?\s)
+             (propertize "-" 'face 'shadow))
+     'my/upcoming-day
+     (propertize label 'face (org-agenda-get-day-face date)))))
+
+(defun my/org-agenda-upcoming-show-dates (&rest _)
+  "Show the date of each upcoming day on its first visible line.
+Hide the line with the dash on days with a visible entry.  This has to run
+again whenever a filter hides or shows entries."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (with-silent-modifications
+        (let (shown)
+          (while (not (eobp))
+            (when-let* ((label (org-get-at-bol 'my/upcoming-day)))
+              (let* ((bol (point))
+                     (beg (+ bol 2))
+                     (end (+ beg (length label)))
+                     (first (not (equal label shown)))
+                     (text (make-string (length label) ?\s)))
+                (unless (org-get-at-bol 'org-hd-marker) ; the dash
+                  (put-text-property (1- bol) (line-end-position) 'invisible
+                                     (unless first 'org-filtered)))
+                (when (and first (not (invisible-p bol)))
+                  (setq text label
+                        shown label))
+                (unless (equal text (buffer-substring-no-properties beg end))
+                  (goto-char beg)
+                  (delete-region beg end)
+                  (insert (apply #'propertize text (text-properties-at bol)))
+                  (when (eq text label)
+                    (put-text-property beg end 'face
+                                       (get-text-property 0 'face label))))))
+            (forward-line 1)))))))
+
+(defvar my/org-agenda-show-upcoming t
+  "Non-nil means `my/org-agenda-upcoming' shows its events.")
+
+(defun my/org-agenda-toggle-upcoming ()
+  "Show or hide the upcoming events in the agenda."
+  (interactive nil org-agenda-mode)
+  (setq my/org-agenda-show-upcoming (not my/org-agenda-show-upcoming))
+  (org-agenda-redo)
+  (message "Upcoming events %s"
+           (if my/org-agenda-show-upcoming "shown" "hidden")))
+
+(defun my/org-agenda-toggle-week ()
+  "Switch the agenda between the day and the week view.
+The week view starts with point on the day shown before.  Going back
+shows the day at point, or today if point is not on a day."
+  (interactive nil org-agenda-mode)
+  (let ((goto-day (lambda (day)
+                    (goto-char (or (text-property-any
+                                    (point-min) (point-max) 'day day)
+                                   (point-min))))))
+    (if (eq org-agenda-current-span 'week)
+        (progn
+          (unless (eq (org-get-at-bol 'org-agenda-type) 'agenda)
+            (funcall goto-day (org-today)))
+          (org-agenda-day-view))
+      (let ((day org-starting-day))
+        ;; the span can only be changed from within the agenda block
+        (goto-char (point-min))
+        (org-agenda-week-view)
+        (funcall goto-day day)))))
 
 (defun my/org-agenda-upcoming (days)
   "Agenda block with the events of the DAYS days after the displayed one.
+Events are grouped by day, with a blank line between the days; days
+without events are listed too.
 Events are entries with a plain active timestamp; deadlines and
 scheduled tasks are left out.  An event over several days is listed
-once, and not at all if it is already running on the displayed day.
-Insert nothing if there are no events or if the agenda block above
-does not show a single day."
-  (when (eq org-agenda-current-span 'day)
+on each of them.
+Insert nothing if the agenda block above does not show a single day or
+if `my/org-agenda-show-upcoming' is nil."
+  (when (and my/org-agenda-show-upcoming
+             (eq org-agenda-current-span 'day))
     (org-compile-prefix-format 'agenda)
     (org-set-sorting-strategy 'agenda)
     (let ((files (org-agenda-files nil 'ifmode))
           (day org-starting-day)
-          seen lines)
-      (dotimes (n (1+ days))
-        (let ((date (calendar-gregorian-from-absolute (+ day n)))
-              entries)
-          (dolist (file files)
-            (dolist (entry (org-agenda-get-day-entries file date :timestamp))
-              (let ((block (and (equal (get-text-property 0 'type entry) "block")
-                                (get-text-property 0 'org-hd-marker entry))))
-                (unless (and block (member block seen))
-                  (when block (push block seen))
-                  (push entry entries)))))
-          ;; n = 0 is the displayed day, only needed to fill `seen'
-          (when (and entries (> n 0))
-            (push (org-agenda-finalize-entries (nreverse entries) 'agenda)
-                  lines))))
-      (when lines
-        (org-agenda-prepare)
-        (let ((start (point)))
-          (insert (propertize (format "Upcoming events (next %d days)" days)
-                              'face 'org-agenda-structure)
-                  "\n")
-          (org-agenda-mark-header-line start)
-          (insert (string-join (nreverse lines) "\n") "\n")
-          (add-text-properties start (point) '(org-agenda-type tags)))))))
+          blocks)
+      (dotimes (n days)
+        (let ((date (calendar-gregorian-from-absolute (+ day n 1))))
+          (push (my/org-agenda-upcoming-day
+                 date
+                 (mapcan (lambda (file)
+                           (org-agenda-get-day-entries file date :timestamp))
+                         files))
+                blocks)))
+      (org-agenda-prepare)
+      (let ((start (point)))
+        (insert (propertize (format "Upcoming events (next %d days)" days)
+                            'face 'org-agenda-structure)
+                "\n")
+        (org-agenda-mark-header-line start)
+        (insert (string-join (nreverse blocks) "\n\n") "\n")
+        (add-text-properties start (point) '(org-agenda-type tags))))))
 
 (defun my/org-agenda-ia-timestamp (&optional entry)
   "Return the inactive timestamp of the entry at point.

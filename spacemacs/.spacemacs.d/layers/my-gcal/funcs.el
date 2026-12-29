@@ -31,7 +31,8 @@
 (defun my/gcal-sync (&optional auto)
   "Update `my/gcal-org-file' from Google Calendar in the background.
 Do nothing on machines without a link in `my/gcal-url-file'.
-AUTO is non-nil when called from the timer: then only report failures."
+AUTO is non-nil when called from the timer: then only report failures.
+When called from an agenda, refresh that agenda afterwards."
   (interactive)
   (cond
    ((process-live-p my/gcal--process)
@@ -42,7 +43,9 @@ AUTO is non-nil when called from the timer: then only report failures."
     (message "gcal: uv not found"))
    (t
     (let ((default-directory (expand-file-name "~/"))
-          (buffer (generate-new-buffer " *gcal-sync*")))
+          (buffer (generate-new-buffer " *gcal-sync*"))
+          (agenda (and (not auto) (derived-mode-p 'org-agenda-mode)
+                       (current-buffer))))
       (setq my/gcal--process
             (make-process
              :name "gcal-sync"
@@ -57,6 +60,8 @@ AUTO is non-nil when called from the timer: then only report failures."
                (unless (process-live-p process)
                  (if (zerop (process-exit-status process))
                      (progn (my/gcal--revert)
+                            (when-let* ((window (and agenda (get-buffer-window agenda t))))
+                              (with-selected-window window (org-agenda-redo)))
                             (unless auto (message "gcal: synced")))
                    (message "gcal: sync failed: %s"
                             (with-current-buffer (process-buffer process)
