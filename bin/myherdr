@@ -23,29 +23,41 @@ ensure_server() {
     return 1
 }
 
-# Print the first pane of the tab with the given label or number
+# Print the first pane of the workspace's tab with the given label or number
 pane_in_tab() {
     local tab
-    tab=$(herdr tab list |
+    tab=$(herdr tab list --workspace "$WSID" |
         jq -r --arg l "$1" 'first(.result.tabs[] |
             select(.label == $l or (.number | tostring) == $l) | .tab_id) // ""')
     [[ -n $tab ]] || return 1
-    herdr pane list |
+    herdr pane list --workspace "$WSID" |
         jq -r --arg t "$tab" 'first(.result.panes[] |
             select(.tab_id == $t) | .pane_id) // ""'
 }
 
-# Is the pane's foreground process the given program?
+# Is the pane's foreground process the given program?  Scripts count by their
+# own name (python /path/to/ranger), other arguments do not (vim emacs.org).
 pane_runs() {
     herdr pane process-info --pane "$1" 2>/dev/null |
-        jq -e --arg p "$2" '.result.process_info.foreground_processes[] |
-            select(.name == $p or ((.cmdline // "") | test($p)))' >/dev/null
+        jq -e --arg p "$2" 'def base: sub(".*/"; "");
+            any(.result.process_info.foreground_processes[];
+                (.argv // []) as $a | (($a[0] // "") | base) as $cmd |
+                .name == $p or $cmd == $p or
+                (($cmd | test("^python[0-9.]*$")) and
+                    (first($a[1:][] | select(startswith("-") | not)) // "" | base) == $p))' >/dev/null
+}
+
+# Is the pane's shell itself in the foreground, i.e. nothing running in it?
+pane_idle() {
+    herdr pane process-info --pane "$1" 2>/dev/null |
+        jq -e '.result.process_info |
+            .shell_pid != null and .foreground_process_group_id == .shell_pid' >/dev/null
 }
 
 # Run "$@" in the tab labelled $1 unless the program $2 is already running
 # there.  A session keeps its layout when the server restarts but not the
 # programs inside it, so this has to run on every launch, not just when the
-# session is created.
+# session is created.  A pane that is busy with something else is left alone.
 start_in_tab() {
     local label="$1" proc="$2"
     shift 2
@@ -56,6 +68,15 @@ start_in_tab() {
     }
     for attempt in 1 2 3; do
         pane_runs "$pane" "$proc" && return 0
+        if ! pane_idle "$pane"; then
+            # Maybe still starting up: look once more before giving up
+            sleep 1
+            pane_runs "$pane" "$proc" && return 0
+            pane_idle "$pane" || {
+                print -u2 "myherdr: pane $pane is busy, not starting $proc"
+                return 1
+            }
+        fi
         herdr pane run "$pane" "$@" >/dev/null 2>&1
         for poll in {1..10}; do
             sleep 0.3
@@ -93,6 +114,10 @@ if ! herdr session list | awk 'NR>1 {print $1}' | grep -qx "$SESSION"; then
 else
     # The session exists but its server may be stopped: bring it back up
     ensure_server || exit 1
+
+    # Our workspace is the one named after the session, else the first one
+    WSID=$(herdr workspace list | jq -r --arg l "$SESSION" '.result.workspaces |
+        (first(.[] | select(.label == $l)) // .[0]).workspace_id // ""')
 fi
 
 # Start the programs, whether the session is new or was restored empty

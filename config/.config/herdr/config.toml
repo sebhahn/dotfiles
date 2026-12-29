@@ -1,5 +1,12 @@
+onboarding = false
 [theme]
 name = "one-dark"
+
+[theme.custom]
+# tmux_green: active tab and active pane border
+accent = "#98c379"
+# tmux_bg: inactive tabs blend into the bar
+surface0 = "#282c34"
 
 [terminal]
 default_shell = "/bin/zsh"
@@ -67,3 +74,14 @@ navigate_pane_right = "l"
 
 [ui]
 status_indicators = "symbols"
+
+# tab row like the tmux status bar: at the bottom, with status-right
+# (user, host + uptime, time, date). herdr has no per-entry colors.
+tab_bar_position = "bottom"
+tab_bar_right_separator = " │ "
+tab_bar_right = [
+  { type = "command", command = "echo \"\uF007 $(id -un)\"", interval_seconds = 3600 },
+  { type = "command", command = "echo \"\uF109  $(hostname -s) $($HOME/dotfiles/scripts/uptime.sh)\"", interval_seconds = 60 },
+  { type = "datetime", format = "\U000F1441 %I:%M %p" },
+  { type = "datetime", format = "\uF073  %Y-%m-%d " },
+]
