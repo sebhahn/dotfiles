@@ -115,8 +115,7 @@
 
     ;; setup main account
     (setq mu4e-sent-folder "/TU/Sent Items"
-          mu4e-drafts-folder "/TU/Drafts"
-          user-mail-address "sebastian.hahn@geo.tuwien.ac.at")
+          mu4e-drafts-folder "/TU/Drafts")
     (setq message-signature-file "~/.signature"
           message-signature t)
 

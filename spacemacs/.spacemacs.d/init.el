@@ -701,8 +701,7 @@ before packages are loaded."
     (when (file-exists-p local)
       (load local)))
 
-  (setq sp-highlight-pair-overlay nil
-        sp-escape-quotes-after-insert nil
+  (setq sp-escape-quotes-after-insert nil
         sp-escape-wrapped-region nil)
 
   ;; disable all the space-doc stuff
@@ -711,7 +710,6 @@ before packages are loaded."
   (global-visual-line-mode t)
 
   (setq dired-listing-switches "-alhk")
-  (setq delete-by-moving-to-trash nil)
   (setq wdired-allow-to-change-permissions t)
 
   (setq doc-view-resolution 300)
@@ -727,8 +725,7 @@ before packages are loaded."
   (setq persp-kill-foreign-buffer-behaviour nil)
 
   (with-eval-after-load 'markdown-mode
-    (setq markdown-fontify-code-blocks-natively t
-          markdown-enable-math t))
+    (setq markdown-enable-math t))
 
   (add-hook 'spacemacs-post-user-config-hook
             (lambda () (select-frame-set-input-focus (selected-frame))))
