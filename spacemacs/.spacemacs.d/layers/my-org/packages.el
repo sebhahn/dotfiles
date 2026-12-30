@@ -6,12 +6,8 @@
   '((org :location built-in)
     (org-agenda :location built-in)
     persp-mode
-    cdlatex
     org-noter
     ox-typst))
-
-(defun my-org/post-init-cdlatex ()
-  (add-hook 'org-mode-hook 'turn-on-org-cdlatex))
 
 (defun my-org/post-init-org-agenda ()
   ;; org-agenda-kill can't be auto-evilified from C-k (conflicts with evil)

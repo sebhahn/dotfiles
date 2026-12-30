@@ -24,7 +24,6 @@
 
 (defconst my-mu4e-packages
   '((mu4e :location site)
-    mu4e-alert
     (mml2015 :location built-in)
     org
     persp-mode
@@ -35,32 +34,13 @@
   (use-package mml2015
     :defer t
     :config
-    (setq mml2015-signers '("0E8EDF3B")
-          mml2015-encrypt-to-self t)))
+    (setq mml-secure-openpgp-signers '("0E8EDF3B")
+          mml-secure-openpgp-encrypt-to-self t)))
 
 (defun my-mu4e/pre-init-org ()
-  (if mu4e-org-link-support
-      (with-eval-after-load 'org
-        ;; This is a dirty hack due to mu(4e) 1.8.2 renaming mu4e-meta to
-        ;; mu4e-config.  See also
-        ;; https://github.com/djcb/mu/commit/cf0f72e4a48ac7029d7f6758b182d4bb559f8f49
-        ;; and https://github.com/syl20bnr/spacemacs/issues/15618.  This code
-        ;; used to simply read: (require 'mu4e-meta).  We now attempt to load
-        ;; mu4e-config.  If this fails, load mu4e-meta.
-        (when (or (require 'mu4e-config nil t)
-                  (require 'mu4e-meta nil t))
-          (if (version<= mu4e-mu-version "1.3.5")
-              (require 'org-mu4e)
-            (require 'mu4e-org))
-          ;; We require mu4e due to an existing bug https://github.com/djcb/mu/issues/1829
-          ;; Note that this bug prevents lazy-loading.
-          (when (version<= mu4e-mu-version "1.4.15")
-            (require 'mu4e)))))
-  ;; NB: the old `mu4e-org-compose-support' branch bound "o" in
-  ;; mu4e-compose-mode to `org-mu4e-compose-org-mode', which was removed from
-  ;; mu4e in 1.12; mu4e-org.el no longer provides any compose-org function, so
-  ;; the binding/autoload would error with "Cannot open load file: org-mu4e".
-  )
+  (when mu4e-org-link-support
+    (with-eval-after-load 'org
+      (require 'mu4e-org))))
 
 (defun my-mu4e/post-init-window-purpose ()
   (let ((modes))
@@ -91,15 +71,6 @@
       (define-advice mu4e--stop (:after nil kill-mu4e-layout-after-mu4e--stop)
         (when mu4e-spacemacs-kill-layout-on-exit
           (persp-kill mu4e-spacemacs-layout-name))))))
-
-(defun my-mu4e/init-mu4e-alert ()
-  (use-package mu4e-alert
-    :defer t
-    :init (with-eval-after-load 'mu4e
-            (when mu4e-enable-notifications
-              (mu4e-alert-enable-notifications))
-            (when mu4e-enable-mode-line
-              (mu4e-alert-enable-mode-line-display)))))
 
 (defun my-mu4e/init-mu4e ()
   "Initialize my package"
@@ -177,7 +148,6 @@
     (add-hook 'mu4e-compose-mode-hook 'spacemacs/load-yasnippet)
     (add-hook 'mu4e-compose-mode-hook
               (lambda ()
-                (local-set-key (kbd "<C-tab>") 'yas-expand)
                 (setq-local show-trailing-whitespace nil)))
     (add-hook 'mu4e-view-rendered-hook 'visual-line-mode)
 

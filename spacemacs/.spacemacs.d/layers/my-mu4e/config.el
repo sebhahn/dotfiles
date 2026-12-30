@@ -33,12 +33,6 @@
 (defvar mu4e-spacemacs-kill-layout-on-exit t
   "When `t` exiting mu4e app will automatically kill its layout")
 
-(defvar mu4e-enable-notifications nil
-  "If non-nil, enable desktop notifications for unread emails.")
-
-(defvar mu4e-enable-mode-line nil
-  "If non-nil, enable display of unread emails in mode-line.")
-
 (defvar mu4e-list-modes
   '(mu4e-main-mode mu4e-headers-mode)
   "Modes that are associated with mu4e's listing buffers.")

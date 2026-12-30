@@ -10,10 +10,10 @@
 (package-initialize)
 
 (require 'org)
-(require 'ox)
-(require 'ox-beamer)
-(require 'ox-latex)
 (require 'cl-lib)
+;; same export settings as in a normal session
+(load (expand-file-name "export" (file-name-directory load-file-name)) nil t)
+(my-org//setup-export)
 (setq org-export-async-debug nil)
 
 (org-babel-do-load-languages

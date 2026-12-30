@@ -2,7 +2,8 @@
 
 ;;; Commentary:
 
-;; Export backends, LaTeX classes and Beamer filters.  Loaded from funcs.el.
+;; Export backends, LaTeX classes and Beamer filters.  Loaded from funcs.el and,
+;; for async exports, from org-async-init.el.
 
 ;;; Code:
 
@@ -27,11 +28,10 @@
   (ox-extras-activate '(ignore-headlines))
   (require 'ox-latex)
 
-  (setq org-latex-listings 'minted)
+  (setq org-latex-src-block-backend 'minted)
 
   (setq org-latex-pdf-process
         '("latexmk -pdflatex='%latex -shell-escape -interaction nonstopmode' -pdf -output-directory=%o %f"))
-  (setq org-latex-with-hyperref nil)
   (setq org-latex-table-caption-above nil)
   (setq org-html-table-caption-above nil)
 

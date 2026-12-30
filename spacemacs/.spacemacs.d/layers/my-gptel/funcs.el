@@ -78,4 +78,10 @@ Fail with a clear message instead, and don't format a failed response."
       :callback (lambda (response info)
                   (if (stringp response)
                       (funcall callback (gptel-magit--format-commit-message response))
-                    (message "gptel-magit failed: %s" (plist-get info :status)))))))
+                    (message "gptel-magit failed: %s"
+                             (or (plist-get info :error)
+                                 (format "no text in the response (%s, stop reason: %s%s)"
+                                         (plist-get info :status)
+                                         (plist-get info :stop-reason)
+                                         (if (plist-get info :reasoning)
+                                             ", only reasoning" "")))))))))

@@ -68,34 +68,26 @@ message instead of erroring."
     (mu4e-message "No URL at point")))
 
 (defun my-mu4e/send-using-msmtp ()
-  "Send the current message via msmtp asynchronously."
+  "Send the current message via msmtp and wait for the result.
+Signal an error if msmtp fails, so that mu4e keeps the draft and does
+not file the message as sent."
   (interactive)
-  (let* ((to        (message-field-value "To"))
-         (buf-content (replace-regexp-in-string
-                       (concat "^" (regexp-quote mail-header-separator) "\n")
-                       "\n"
-                       (buffer-substring-no-properties
-                        (point-min) (point-max)))))
-    (message "Sending via msmtp to %s..." to)
-    (async-start
-     `(lambda ()
+  (let ((message (replace-regexp-in-string
+                  (concat "^" (regexp-quote mail-header-separator) "\n")
+                  "\n"
+                  (buffer-substring-no-properties (point-min) (point-max))))
+        (errbuf (generate-new-buffer " *msmtp-errors*")))
+    (unwind-protect
         (with-temp-buffer
-          (insert ,buf-content)
+          (insert message)
           (set-buffer-multibyte nil)
-          (let ((errbuf (generate-new-buffer " *msmtp-errors*")))
-            (unwind-protect
-                (let ((exit (call-process-region
-                             (point-min) (point-max)
-                             "/usr/bin/msmtp"
-                             nil errbuf nil
-                             "-t")))
-                  (unless (eq exit 0)
-                    (error "msmtp failed: %s"
-                           (string-trim (with-current-buffer errbuf
-                                          (buffer-string))))))
-              (kill-buffer errbuf)))))
-     `(lambda (&optional _ignore)
-        (message "Sending via msmtp to %s...done" ,to)))))
+          (let ((exit (call-process-region (point-min) (point-max)
+                                           "/usr/bin/msmtp" nil errbuf nil "-t")))
+            (unless (eq exit 0)
+              (error "msmtp failed: %s"
+                     (string-trim (with-current-buffer errbuf
+                                    (buffer-string)))))))
+      (kill-buffer errbuf))))
 
 (defun my-mu4e/view-in-browser (msg)
   "View the body of the message in a web browser."
