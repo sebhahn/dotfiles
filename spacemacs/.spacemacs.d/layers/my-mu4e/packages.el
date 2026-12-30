@@ -20,35 +20,16 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-;;; Commentary:
-
-;; See the Spacemacs documentation and FAQs for instructions on how to implement
-;; a new layer:
-;;
-;;   SPC h SPC layers RET
-;;
-;;
-;; Briefly, each package to be installed or configured by this layer should be
-;; added to `my-mu4e-packages'. Then, for each package PACKAGE:
-;;
-;; - If PACKAGE is not referenced by any other Spacemacs layer, define a
-;;   function `my-mu4e/init-PACKAGE' to load and initialize the package.
-
-;; - Otherwise, PACKAGE is already referenced by another Spacemacs layer, so
-;;   define the functions `my-mu4e/pre-init-PACKAGE' and/or
-;;   `my-mu4e/post-init-PACKAGE' to customize the package as it is loaded.
-
 ;;; Code:
 
 (defconst my-mu4e-packages
   '((mu4e :location site)
     mu4e-alert
-    (mml2015 :location local)
+    (mml2015 :location built-in)
     org
     persp-mode
     window-purpose)
   )
-
 
 (defun my-mu4e/init-mml2015 ()
   (use-package mml2015
@@ -125,43 +106,12 @@
   (use-package mu4e
     :commands (mu4e mu4e-compose-new)
     :init
-    (progn
-      (spacemacs/set-leader-keys "om" 'mu4e)
-      (global-set-key (kbd "C-x m") 'mu4e-compose-new))
+    (global-set-key (kbd "C-x m") 'mu4e-compose-new)
     :config
     (setq mu4e-change-filenames-when-moving t)
 
-    (defun my/mu4e-send-using-msmtp ()
-      "Send the current message via msmtp asynchronously."
-      (interactive)
-      (let* ((to        (message-field-value "To"))
-             (buf-content (replace-regexp-in-string
-                           (concat "^" (regexp-quote mail-header-separator) "\n")
-                           "\n"
-                           (buffer-substring-no-properties
-                            (point-min) (point-max)))))
-        (message "Sending via msmtp to %s..." to)
-        (async-start
-         `(lambda ()
-            (with-temp-buffer
-              (insert ,buf-content)
-              (set-buffer-multibyte nil)
-              (let ((errbuf (generate-new-buffer " *msmtp-errors*")))
-                (unwind-protect
-                    (let ((exit (call-process-region
-                                 (point-min) (point-max)
-                                 "/usr/bin/msmtp"
-                                 nil errbuf nil
-                                 "-t")))
-                      (unless (eq exit 0)
-                        (error "msmtp failed: %s"
-                               (string-trim (with-current-buffer errbuf
-                                              (buffer-string))))))
-                  (kill-buffer errbuf)))))
-         `(lambda (&optional _ignore)
-            (message "Sending via msmtp to %s...done" ,to)))))
-    (setq send-mail-function 'my/mu4e-send-using-msmtp
-          message-send-mail-function 'my/mu4e-send-using-msmtp)
+    (setq send-mail-function 'my-mu4e/send-using-msmtp
+          message-send-mail-function 'my-mu4e/send-using-msmtp)
 
     ;; setup main account
     (setq mu4e-sent-folder "/TU/Sent Items"
@@ -176,7 +126,6 @@
           (lambda (msg)
             (cond
              ((string-match "TU" (mu4e-message-field msg :maildir)) "/TU/Archive")
-             ;; ((string-match "TU-Git" (mu4e-message-field msg :maildir)) "/TU-Git/INBOX/.erledigt")
              ((mu4e-message-contact-field-matches msg :to "sebastian.hahn@geo.tuwien.ac.at") "/TU/Archive")
              (t  "/archive"))))
 
@@ -184,7 +133,6 @@
           (lambda (msg)
             (cond
              ((string-match "TU" (mu4e-message-field msg :maildir)) "/TU/Deleted Items")
-             ;; ((string-match "TU-Git" (mu4e-message-field msg :maildir)) "/TU-Git/Gel&APY-schte Elemente")
              (t  "/trash"))))
 
     ;; setup some handy shortcuts
@@ -215,33 +163,10 @@
           mu4e-headers-trashed-mark   '("T" . " ")  ; trash
           mu4e-headers-signed-mark    '("s" . " ")) ; signed
 
-        ;;; message view action
-    (defun mu4e-msgv-action-view-in-browser (msg)
-      "View the body of the message in a web browser."
-      (interactive)
-      (let ((html (mu4e-msg-field (mu4e-message-at-point t) :body-html))
-            (tmpfile (make-temp-file "mu4e-" nil ".html")))
-        (unless html
-          (delete-file tmpfile)
-          (error "No html part for this message"))
-        (with-temp-file tmpfile
-          (insert
-           "<html>"
-           "<head><meta http-equiv=\"content-type\""
-           "content=\"text/html;charset=UTF-8\">"
-           html))
-        (browse-url (concat "file://" tmpfile))
-        ;; Remove the temp file once the browser has had a chance to load it.
-        (run-at-time 5 nil
-                     (lambda (f) (ignore-errors (delete-file f)))
-                     tmpfile)))
-
     (add-to-list 'mu4e-view-actions
-                 '("View in browser" . mu4e-msgv-action-view-in-browser) t)
+                 '("View in browser" . my-mu4e/view-in-browser) t)
 
-    (setq
-     mu4e-get-mail-command (concat "mbsync " (my-mu4e/get-sync-channels
-                                              (dotfiles/machine-location))))
+    (setq mu4e-get-mail-command "mbsync tu")
 
     ;; update every 10 minutes
     (setq mu4e-update-interval (* 10 60))
@@ -256,18 +181,6 @@
                 (local-set-key (kbd "<C-tab>") 'yas-expand)
                 (setq-local show-trailing-whitespace nil)))
     (add-hook 'mu4e-view-rendered-hook 'visual-line-mode)
-
-    ;; NB: `:body-txt' is not populated for headers-view messages, so this column
-    ;; only has data for messages whose body is already loaded; guard nil/short.
-    (add-to-list 'mu4e-header-info-custom
-                 '(:abstract .
-                             ( :name "first n characters of the message"  ;; long name, as seen in the message-view
-                               :shortname "Message"           ;; short name, as seen in the headers view
-                               :help "First characters of the message body" ;; tooltip
-                               :function
-                               (lambda (msg)
-                                 (let ((body (or (mu4e-message-field msg :body-txt) "")))
-                                   (substring body 0 (min 5 (length body))))))))
 
     ;; set fields to show in headers view
     (setq mu4e-headers-fields '((:human-date . 12)
@@ -305,77 +218,17 @@
                    :action     (lambda (docid msg target)
                                  (mu4e-action-retag-message msg (concat "-" target)))))
 
-    ;; `mu4e~headers-defun-mark-for' is a private mu4e macro; define the two
-    ;; commands directly via the public `mu4e-headers-mark-and-next' instead of
-    ;; depending on mu4e internals.
-    (defun mu4e-headers-mark-for-gtag ()
-      (interactive)
-      (mu4e-headers-mark-and-next 'gtag))
-    (defun mu4e-headers-mark-for-rtag ()
-      (interactive)
-      (mu4e-headers-mark-and-next 'rtag))
-    (define-key mu4e-headers-mode-map (kbd "g") 'mu4e-headers-mark-for-gtag)
-    (define-key mu4e-headers-mode-map (kbd "e") 'mu4e-headers-mark-for-rtag)
+    (define-key mu4e-headers-mode-map (kbd "g") 'my-mu4e/mark-for-gtag)
+    (define-key mu4e-headers-mode-map (kbd "e") 'my-mu4e/mark-for-rtag)
 
     (require 'org)
     (require 'org-contacts)
 
-    (setq mu4e-org-contacts-file "~/ownCloud/org/roam/areas/agenda/contacts.org")
+    (setq mu4e-org-contacts-file (my-org//agenda-file "contacts.org"))
     (add-to-list 'mu4e-headers-actions
                  '("org-contact-add" . mu4e-action-add-org-contact) t)
     (add-to-list 'mu4e-view-actions
                  '("org-contact-add" . mu4e-action-add-org-contact) t)
-
-    ;; mu4e and org-contacts both install an *exclusive* capf, so whichever
-    ;; comes first wins outright and the other is never consulted.  Complete from
-    ;; org-contacts only: it always carries a display name, so a bare-email
-    ;; insertion is impossible, and it is a single hand-maintained source.
-    ;;
-    ;; org-contacts' own table is a *function* that pre-filters on the string it
-    ;; was handed and then returns that list as-is, ignoring
-    ;; `completion-regexp-list'.  Styles that narrow through that variable --
-    ;; orderless, which compleseus uses -- therefore never filter it.  Hand over
-    ;; a plain list instead, which the completion machinery filters itself.
-    (defun my/mu4e--display-name (addr)
-      "Extract the display name from ADDR, a \"Name <email>\" or \"email\" string."
-      (let* ((email-pos (string-match "<[^>]*>\\'" addr))
-             (name (if email-pos (string-trim (substring addr 0 email-pos)) addr)))
-        (if (and (> (length name) 1)
-                 (eq ?\" (aref name 0))
-                 (eq ?\" (aref name (1- (length name)))))
-            (substring name 1 (1- (length name)))
-          name)))
-
-    (defun my/org-contacts-addresses ()
-      "Return all `org-contacts' addresses as plain \"Name <email>\" strings.
-
-Excludes group contacts (names starting with `g:'), since those are
-meant to be inserted by `my/mu4e-insert-org-contacts-group' rather than
-addressed individually (a group such as `g:scat' lists several emails, so
-it would otherwise pollute completion)."
-      (let ((completion-regexp-list nil))
-        (seq-remove
-         (lambda (a) (string-prefix-p "g:" (my/mu4e--display-name a)))
-         (mapcar #'substring-no-properties
-                 ;; the empty prefix matches everything; reuses org-contacts'
-                 ;; ignore-property/link handling instead of re-deriving it.
-                 (all-completions "" (org-contacts-complete-name ""))))))
-
-    (defun my/mu4e-compose-complete-contact-field ()
-      "Complete addresses from `org-contacts' only.
-Restricted to contact header fields via the public
-`mail-abbrev-in-expansion-header-p'.  Hands over a plain list so orderless can
-filter it (org-contacts' own collection function ignores
-`completion-regexp-list')."
-      (let ((mail-abbrev-mode-regexp
-             "^\\(To\\|B?Cc\\|Reply-To\\|From\\|Sender\\):")
-            (mail-header-separator mu4e--header-separator))
-        (when (mail-abbrev-in-expansion-header-p)
-          (let ((end (point)))
-            (save-excursion
-              (re-search-backward "\\(\\`\\|[\n:,]\\)[ \t]*")
-              (goto-char (match-end 0))
-              (list (point) end (my/org-contacts-addresses)))))))
 
     ;; Run LAST on `mu4e-compose-mode-hook' (add-hook's 4th arg is DEPTH, not
     ;; APPEND, and a 5th non-nil arg would make it buffer-local, so depth 90
@@ -394,7 +247,7 @@ filter it (org-contacts' own collection function ignores
                 (remove-hook 'completion-at-point-functions
                              #'org-contacts-message-complete-function t)
                 (add-hook 'completion-at-point-functions
-                          #'my/mu4e-compose-complete-contact-field -10 t))
+                          #'my-mu4e//complete-contact-field -10 t))
               90)
 
     ;; from http://www.djcbsoftware.nl/code/mu/mu4e/Attaching-files-with-dired.html
@@ -431,52 +284,17 @@ filter it (org-contacts' own collection function ignores
       (kbd "C-c w") 'my-mu4e/refresh-work-only
       (kbd "C-j") 'mu4e-headers-next
       (kbd "C-k") 'mu4e-headers-prev
-      (kbd "J") (lambda ()
-                  (interactive)
-                  (mu4e-headers-mark-thread nil '(read))))
+      (kbd "J") 'my-mu4e/mark-thread-read)
 
     (evilified-state-evilify-map mu4e-view-mode-map
       :mode mu4e-view-mode
       :bindings
-      (kbd "J") (lambda ()
-                  (interactive)
-                  (mu4e-headers-mark-thread nil '(read)))
+      (kbd "J") 'my-mu4e/mark-thread-read
       (kbd "gu") 'mu4e-view-go-to-url
-      (kbd "RET") 'my/mu4e-view-ret
+      (kbd "RET") 'my-mu4e/view-ret
       (kbd "x") 'mu4e-mark-execute-all
       (kbd "C-j") 'mu4e-headers-next
       (kbd "C-k") 'mu4e-headers-prev)
-
-    (defun my/mu4e-insert-org-contacts-group ()
-      "Prompt for an org-contacts group (g:-prefixed heading) and insert its addresses."
-      (interactive)
-      (let* ((all (org-contacts-db))
-             (groups (cl-remove-if-not
-                      (lambda (c) (string-prefix-p "g:" (car c)))
-                      all))
-             (name (completing-read "Group: " (mapcar #'car groups)))
-             (entry (assoc name groups))
-             ;; org-contacts-db entries are (name email props); the email property
-             ;; list is the 3rd element.  Guarded against entry/layout changes so
-             ;; a missing group doesn't error.
-             (props (and entry (nth 2 entry)))
-             (emails (and props
-                          (cdr (assoc-string org-contacts-email-property props)))))
-        (when emails (insert emails))))
-
-    (spacemacs/set-leader-keys-for-major-mode 'mu4e-compose-mode
-      "t" 'message-goto-to
-      "m" 'message-goto-body
-      "b" 'message-goto-bcc
-      "c" 'message-goto-cc
-      "u" 'message-goto-subject
-      "d" 'message-kill-buffer
-      "w" 'message-dont-send         ; saves as draft
-      "x" 'message-send-and-exit
-      "f" 'mml-attach-file
-      "e" 'mml-secure-message-encrypt-pgpmime
-      "s" 'mml-secure-message-sign-pgpmime
-      "g" 'my/mu4e-insert-org-contacts-group)
 
     (with-eval-after-load "mm-decode"
       (add-to-list 'mm-discouraged-alternatives "text/html")

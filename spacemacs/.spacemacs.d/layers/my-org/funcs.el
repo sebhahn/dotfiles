@@ -13,16 +13,18 @@
   "Return the path of the journal file of the current week."
   (my-org//agenda-file (format-time-string "journal/%G-W%V.org")))
 
-(defun my-org//bind-keys (prefix name bindings)
-  "Bind BINDINGS under PREFIX in org-mode and under \"o\" PREFIX globally.
-NAME describes the prefix.  BINDINGS is a list of (KEY . COMMAND)."
-  (spacemacs/declare-prefix (concat "o" prefix) name)
-  (spacemacs/declare-prefix-for-mode 'org-mode prefix name)
-  (dolist (binding bindings)
-    (spacemacs/set-leader-keys
-      (concat "o" prefix (car binding)) (cdr binding))
-    (spacemacs/set-leader-keys-for-major-mode 'org-mode
-      (concat prefix (car binding)) (cdr binding))))
+(defun my-org//bind-keys (prefix name bindings &optional global-prefix)
+  "Bind BINDINGS under PREFIX in org-mode and under GLOBAL-PREFIX globally.
+NAME describes the prefix.  BINDINGS is a list of (KEY . COMMAND).
+GLOBAL-PREFIX defaults to \"o\" followed by PREFIX."
+  (let ((global-prefix (or global-prefix (concat "o" prefix))))
+    (spacemacs/declare-prefix global-prefix name)
+    (spacemacs/declare-prefix-for-mode 'org-mode prefix name)
+    (dolist (binding bindings)
+      (spacemacs/set-leader-keys
+        (concat global-prefix (car binding)) (cdr binding))
+      (spacemacs/set-leader-keys-for-major-mode 'org-mode
+        (concat prefix (car binding)) (cdr binding)))))
 
 (defun my-org/insert-subheading ()
   "Insert a subheading after the content of the current entry."

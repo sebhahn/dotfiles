@@ -1,4 +1,5 @@
-;;; -*- lexical-binding: t -*-
+;;; funcs.el --- my-python layer functions file for Spacemacs.  -*- lexical-binding: t -*-
+
 (defun my-python/send-region-compilation(start end)
   (interactive "r")
   (let ((cur-window (selected-window)))
@@ -83,3 +84,17 @@
 (defun my-python/pin-lsp-clients ()
   "Use only ty and ruff as lsp servers in the current buffer."
   (setq-local lsp-enabled-clients '(ty-ls ruff)))
+
+;; compilation-start-hook fires inside compilation-start, in the compilation
+;; buffer, after compilation--start-time is set but before compile returns.
+;; Save to a plain global so kill-all-local-variables (called by
+;; inferior-python-mode immediately after compile in spacemacs/python-execute-file)
+;; cannot wipe it.
+(defun my-python--save-start-time (_proc)
+  (setq my-python--last-compile-start-time compilation--start-time))
+
+;; Named advice: restore the real start time when it was wiped.
+(defun my-python--guard-nil-start-time (&rest _)
+  (unless compilation--start-time
+    (setq compilation--start-time
+          (or my-python--last-compile-start-time (float-time)))))
