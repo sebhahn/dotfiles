@@ -1,26 +1,26 @@
 ;;; funcs.el --- my-python layer functions file for Spacemacs.  -*- lexical-binding: t -*-
 
-(defun my-python/send-region-compilation(start end)
+(defun my-python/send-region-compilation (start end)
+  "Send the region to the script running in *compilation*."
   (interactive "r")
   (let ((cur-window (selected-window)))
-    (append-to-buffer (get-buffer "*compilation*") start end)
-    (switch-to-buffer-other-window (get-buffer "*compilation*"))
-    (evil-insert-state)
-    (execute-kbd-macro (read-kbd-macro "DEL"))
-    (execute-kbd-macro (read-kbd-macro "RET"))
+    (my-python/send-region-compilation-dbg start end)
     (select-window cur-window)))
 
-(defun my-python/send-region-compilation-dbg(start end)
+(defun my-python/send-region-compilation-dbg (start end)
+  "Send the region to the script running in *compilation* and go there."
   (interactive "r")
-  (append-to-buffer (get-buffer "*compilation*") start end)
-  (switch-to-buffer-other-window (get-buffer "*compilation*"))
-  (evil-insert-state)
-  (execute-kbd-macro (read-kbd-macro "DEL"))
-  (execute-kbd-macro (read-kbd-macro "RET")))
+  (let ((text (string-trim-right (buffer-substring-no-properties start end) "\n+")))
+    (unless (get-buffer-process "*compilation*")
+      (user-error "No script is running in *compilation*"))
+    (switch-to-buffer-other-window "*compilation*")
+    (goto-char (point-max))
+    (insert text)
+    (comint-send-input)
+    (evil-insert-state)))
 
 (defvar my-python--last-cmd nil)
 (defvar my-python--last-dir nil)
-(defvar my-python--last-compile-start-time nil)
 
 (defun my-python--rotate-compilation-buffer (_)
   "Rename existing *compilation* to *compilation-N* and return \"*compilation*\"."
@@ -33,24 +33,25 @@
   "*compilation*")
 
 (defun my-python--run-cmd (cmd)
-  (let ((start-time (float-time))
-        (buf (compilation-start cmd t #'my-python--rotate-compilation-buffer)))
-    ;; compilation-start sets compilation--start-time inside itself, but the
-    ;; variable can be nil when compilation-handle-exit fires (race: process
-    ;; exits before Emacs finishes setting up the comint buffer).  Force-set it
-    ;; here while still in the synchronous call stack (before the event loop
-    ;; can fire the sentinel).
-    (when (buffer-live-p buf)
-      (with-current-buffer buf
-        (setq compilation--start-time start-time)))
-    buf))
+  ;; `compile' does this, `compilation-start' does not
+  (save-some-buffers (not compilation-ask-about-save)
+                     compilation-save-buffers-predicate)
+  (compilation-start cmd t #'my-python--rotate-compilation-buffer))
 
 (defun my-python/python-execute-file ()
   "Execute a python script in a shell."
   (interactive)
-  (let ((cmd (format "%s %s"
-                     (executable-find python-shell-interpreter)
-                     (shell-quote-argument (file-name-nondirectory buffer-file-name)))))
+  (unless buffer-file-name
+    (user-error "This buffer is not visiting a file"))
+  (my-python/refresh-venv)
+  ;; without a venv the interpreter is the global ipython, which does not see
+  ;; the system packages and whose tracebacks compilation-mode cannot parse
+  (let* ((python (if python-shell-virtualenv-root python-shell-interpreter "python3"))
+         (cmd (format "%s %s"
+                      (shell-quote-argument
+                       (or (executable-find python)
+                           (user-error "%s not found" python)))
+                      (shell-quote-argument (file-name-nondirectory buffer-file-name)))))
     (setq my-python--last-cmd cmd
           my-python--last-dir default-directory)
     (my-python--run-cmd cmd)))
@@ -63,12 +64,11 @@
         (my-python--run-cmd my-python--last-cmd))
     (user-error "No python file has been executed yet")))
 
-;; The spacemacs python layer forces `python-shell-interpreter' to an absolute
-;; system ipython3 (its :config runs `python-setup-shell' whenever the value
-;; equals the standard value, which is "python3" in Emacs 30 -- so seeding the
-;; default cannot win). pet honors absolute paths as-is, so the venv is never
-;; used. Pin the interpreter from pet's detected venv root *last*, on
-;; `python-mode-local-vars-hook', so it survives both pet and the layer.
+;; The spacemacs python layer sets `python-shell-interpreter' to ipython3 if
+;; there is one, and pet then looks for that name in the venv first and falls
+;; back to the global one.  So in a venv without ipython the REPL and scripts
+;; would run outside of it.  Pin the interpreter from pet's detected venv root
+;; *last*, on `python-mode-local-vars-hook', so it survives both pet and the layer.
 (defun my-python/use-venv-interpreter ()
   "Point `python-shell-interpreter' at the pet-detected venv python."
   (when (bound-and-true-p python-shell-virtualenv-root)
@@ -76,6 +76,21 @@
       (when (file-executable-p py)
         (setq-local python-shell-interpreter py
                     python-shell-interpreter-args "-i")))))
+
+(defun my-python/refresh-venv (&rest _)
+  "Pick up a venv that was created after the file was opened.
+Pet caches that a project has none."
+  (when (and (derived-mode-p 'python-mode)
+             (not python-shell-virtualenv-root))
+    (pet-cache-clear-project)
+    (when-let* ((root (pet-virtualenv-root)))
+      (setq-local python-shell-virtualenv-root root)
+      (my-python/use-venv-interpreter))))
+
+(defun my-python/setup-dedicated-repl ()
+  "Use one REPL per project, and one per file outside of projects.
+With `project' alone, `run-python' asks for a project outside of one."
+  (setq-local python-shell-dedicated (if (project-current) 'project 'buffer)))
 
 ;; Pin the python lsp servers: pylsp and ty-ls both register with priority
 ;; -1, so without pinning the choice between them is arbitrary.  ty-ls is the
@@ -85,16 +100,18 @@
   "Use only ty and ruff as lsp servers in the current buffer."
   (setq-local lsp-enabled-clients '(ty-ls ruff)))
 
-;; compilation-start-hook fires inside compilation-start, in the compilation
-;; buffer, after compilation--start-time is set but before compile returns.
-;; Save to a plain global so kill-all-local-variables (called by
-;; inferior-python-mode immediately after compile in spacemacs/python-execute-file)
-;; cannot wipe it.
-(defun my-python--save-start-time (_proc)
-  (setq my-python--last-compile-start-time compilation--start-time))
+;; The lsp layer marks its jump handler as async, so `SPC m g g' counts it as
+;; done even if it fails, and never tries the next handler.  Only count it as
+;; done if a server can answer, so the jump still works when ty is down.
+(defun my-python//lsp-definition-p ()
+  "Non-nil if a connected lsp server can find definitions."
+  (lsp-feature? "textDocument/definition"))
 
-;; Named advice: restore the real start time when it was wiped.
-(defun my-python--guard-nil-start-time (&rest _)
-  (unless compilation--start-time
-    (setq compilation--start-time
-          (or my-python--last-compile-start-time (float-time)))))
+(defun my-python/setup-jump-handler ()
+  "Let `spacemacs/jump-to-definition' fall back when no server can answer."
+  (when (derived-mode-p 'python-mode)
+    (setq spacemacs-jump-handlers
+          (cons '(lsp-ui-peek-find-definitions :async my-python//lsp-definition-p)
+                (seq-remove (lambda (handler)
+                              (eq (car-safe handler) 'lsp-ui-peek-find-definitions))
+                            spacemacs-jump-handlers)))))

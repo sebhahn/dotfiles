@@ -16,15 +16,17 @@
 (defun my-editor/close-compilation-window-on-success (buffer msg)
   "Bury BUFFER's window shortly after a successful compilation.
 MSG is the exit message.  Does nothing when `my-editor-compilation-auto-close'
-is nil.  Grep-like buffers are left alone."
+is nil.  Grep-like buffers are left alone, and so are comint ones, which
+show the output of Python scripts."
   (when (and my-editor-compilation-auto-close
              (string-prefix-p "finished" msg)
              (buffer-live-p buffer)
-             (with-current-buffer buffer (not (derived-mode-p 'grep-mode))))
+             (with-current-buffer buffer (not (derived-mode-p 'grep-mode 'comint-mode))))
     (run-at-time
      1 nil
      (lambda (buf)
-       (when (buffer-live-p buf)
+       ;; a new run may have started in the meantime
+       (when (and (buffer-live-p buf) (not (get-buffer-process buf)))
          (when-let* ((win (get-buffer-window buf t)))
            (quit-window nil win))))
      buffer)))

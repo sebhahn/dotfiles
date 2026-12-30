@@ -6,25 +6,24 @@
   '(python))
 
 (defun my-python/post-init-python ()
-  ;; NOTE: pet sets `python-shell-interpreter' to the project venv, but the
-  ;; spacemacs python layer forces it back to an absolute system ipython3, so
-  ;; pet alone does not win. The interpreter is pinned last (depth 90) via
-  ;; `my-python/use-venv-interpreter'. Do not set the interpreter here.
+  ;; the interpreter is pinned last (depth 90), do not set it here
   (add-hook 'python-mode-local-vars-hook #'my-python/use-venv-interpreter 90)
+  (add-hook 'python-mode-local-vars-hook #'my-python/setup-dedicated-repl)
+  (advice-add 'spacemacs/python-start-or-switch-repl :before #'my-python/refresh-venv)
   ;; has to run before `spacemacs//python-setup-backend' starts lsp
   (add-hook 'python-mode-local-vars-hook #'my-python/pin-lsp-clients -10)
+  ;; has to run after the lsp layer has added its own jump handler
+  (add-hook 'lsp-after-open-hook #'my-python/setup-jump-handler 90)
 
-  (setq python-shell-prompt-detect-enabled nil
-        python-shell-prompt-regexp ">>> "
-        python-shell-prompt-block-regexp "\\.\\.\\. "
-        python-shell-prompt-output-regexp "")
+  ;; the tree-sitter variant needs the python grammar, which is not installed
+  (setq python-pytest-use-treesit nil)
 
   (advice-add 'python-shell-completion-at-point :around
               (lambda (orig-fun &rest args)
                 (condition-case nil
                     (apply orig-fun args)
                   (json-parse-error nil))))
-  (add-hook 'compilation-start-hook #'my-python--save-start-time)
 
-  (advice-add 'compilation-handle-exit :before
-              #'my-python--guard-nil-start-time))
+  ;; `inferior-python-mode' in `spacemacs/python-execute-file' would wipe it,
+  ;; and the end of the script then fails with an error
+  (put 'compilation--start-time 'permanent-local t))
