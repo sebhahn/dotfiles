@@ -168,21 +168,31 @@ it would otherwise pollute completion)."
              ;; ignore-property/link handling instead of re-deriving it.
              (all-completions "" (org-contacts-complete-name ""))))))
 
-(defun my-mu4e//complete-contact-field ()
-  "Complete addresses from `org-contacts' only.
-Restricted to contact header fields via the public
-`mail-abbrev-in-expansion-header-p'.  Hands over a plain list so orderless can
-filter it (org-contacts' own collection function ignores
-`completion-regexp-list')."
+(defun my-mu4e//contact-field-p ()
+  "Return non-nil if point is in a contact header field.
+Uses the public `mail-abbrev-in-expansion-header-p'."
   (let ((mail-abbrev-mode-regexp
          "^\\(To\\|B?Cc\\|Reply-To\\|From\\|Sender\\):")
         (mail-header-separator mu4e--header-separator))
-    (when (mail-abbrev-in-expansion-header-p)
-      (let ((end (point)))
-        (save-excursion
-          (re-search-backward "\\(\\`\\|[\n:,]\\)[ \t]*")
-          (goto-char (match-end 0))
-          (list (point) end (my-mu4e//contacts-addresses)))))))
+    (mail-abbrev-in-expansion-header-p)))
+
+(defun my-mu4e//complete-contact-field ()
+  "Complete addresses from `org-contacts' only, in contact header fields.
+Hands over a plain list so orderless can filter it (org-contacts' own
+collection function ignores `completion-regexp-list')."
+  (when (my-mu4e//contact-field-p)
+    (let ((end (point)))
+      (save-excursion
+        (re-search-backward "\\(\\`\\|[\n:,]\\)[ \t]*")
+        (goto-char (match-end 0))
+        (list (point) end (my-mu4e//contacts-addresses))))))
+
+(defun my-mu4e//tab-without-completion ()
+  "Run by `message-tab' when there is nothing to complete.
+Only report it in contact header fields, indent as usual elsewhere."
+  (if (my-mu4e//contact-field-p)
+      (message "No matching contact")
+    (indent-for-tab-command)))
 
 (defun my-mu4e/insert-contacts-group ()
   "Prompt for an org-contacts group (g:-prefixed heading) and insert its addresses."

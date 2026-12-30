@@ -5,7 +5,6 @@
 (defconst my-org-roam-packages
   '(org-roam
     org-roam-bibtex
-    (biblio :location elpa)
     citar
     citar-embark
     citar-org-roam))

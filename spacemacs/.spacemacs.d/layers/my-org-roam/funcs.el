@@ -3,6 +3,7 @@
 (defun my-org-roam/doi-to-zotero (doi)
   "Fetch BibTeX for DOI and append to zotero.bib, opening the file at the new entry."
   (interactive "sDOI: ")
+  (require 'biblio-doi)               ; not autoloaded
   (biblio-doi-forward-bibtex
    doi
    (lambda (bibtex)

@@ -246,7 +246,9 @@
                 (remove-hook 'completion-at-point-functions
                              #'org-contacts-message-complete-function t)
                 (add-hook 'completion-at-point-functions
-                          #'my-mu4e//complete-contact-field -10 t))
+                          #'my-mu4e//complete-contact-field -10 t)
+                (setq-local message-tab-body-function
+                            #'my-mu4e//tab-without-completion))
               90)
 
     ;; from http://www.djcbsoftware.nl/code/mu/mu4e/Attaching-files-with-dired.html
