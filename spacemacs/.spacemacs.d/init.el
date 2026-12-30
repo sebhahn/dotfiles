@@ -87,8 +87,10 @@ This function should only modify configuration layer settings."
      my-mermaid
      multiple-cursors
      my-consult
+     my-editor
      my-gcal
      my-gptel
+     my-modeline
      my-mu4e
      my-television
      my-org-roam
@@ -97,6 +99,7 @@ This function should only modify configuration layer settings."
      my-fabric
      my-pi
      my-rexel
+     my-writing
      my-writing-coach
      (org
       :packages
@@ -105,7 +108,8 @@ This function should only modify configuration layer settings."
       org-enable-reveal-js-support t
       org-enable-org-journal-support t
       org-enable-org-contacts-support t
-      org-enable-epub-support t)
+      org-enable-epub-support t
+      org-enable-mermaid-support t)
      pandoc
      (plantuml
       :variables
@@ -146,9 +150,7 @@ This function should only modify configuration layer settings."
    ;; '(your-package :location "~/path/to/your-package/")
    ;; Also include the dependencies as they will not be resolved automatically.
    dotspacemacs-additional-packages '(pdf-tools
-                                      ob-mermaid
                                       exec-path-from-shell
-                                      visual-fill-column
                                       circe
                                       ement)
 
@@ -679,7 +681,6 @@ If you are unsure, try setting them in `dotspacemacs/user-config' first."
 
   (setq browse-url-generic-program "~/bin/zen-browser"
         org-odt-data-dir (expand-file-name "org" data-directory))
-  (add-to-list 'load-path "/usr/local/share/emacs/site-lisp/mu4e")
   (setq exec-path-from-shell-arguments '("-l"))
 
   ;; make sure customize stuff is written into different file
@@ -700,21 +701,6 @@ before packages are loaded."
   ;; between tiled windows.
   (setq frame-resize-pixelwise t)
 
-  ;; vterm: work around emacs-libvterm's broken icrnl detection with zsh.
-  ;; `vterm-send-return' inspects `vterm--get-icrnl', which reports ICRNL as
-  ;; on for zsh, so it sends LF -- but zsh only submits a line on CR.  Badly,
-  ;; the physical Enter key and C-m can arrive as different events, so instead
-  ;; of rebinding keys we override `vterm-send-return' itself: every binding
-  ;; (RET, <return>, normal/insert state) eventually calls it.  Always send CR.
-  (with-eval-after-load 'vterm
-    (defun shahn/vterm-send-return-cr (&rest _)
-      "Send Enter (CR) to libvterm, ignoring the icrnl branch."
-      (interactive)
-      (deactivate-mark)
-      (when (and vterm--term vterm--process (process-live-p vterm--process))
-        (process-send-string vterm--process "\C-m")))
-    (advice-add 'vterm-send-return :override #'shahn/vterm-send-return-cr))
-
   ;; match the terminal's environment in desktop-launched GUI Emacs
   (when (require 'exec-path-from-shell nil t)
     (when (executable-find "zsh")
@@ -723,53 +709,6 @@ before packages are loaded."
 
   (setq user-full-name "Sebastian Hahn"
         user-mail-address "sebastian.hahn@geo.tuwien.ac.at")
-
-  ;; The spacemacs python layer forces `python-shell-interpreter' to an absolute
-  ;; system ipython3 (its :config runs `python-setup-shell' whenever the value
-  ;; equals the standard value, which is "python3" in Emacs 30 -- so seeding the
-  ;; default cannot win). pet honors absolute paths as-is, so the venv is never
-  ;; used. Pin the interpreter from pet's detected venv root *last*, on
-  ;; `python-mode-local-vars-hook', so it survives both pet and the layer.
-  (defun my/python-use-venv-interpreter ()
-    "Point `python-shell-interpreter' at the pet-detected venv python."
-    (when (bound-and-true-p python-shell-virtualenv-root)
-      (let ((py (expand-file-name "bin/python" python-shell-virtualenv-root)))
-        (when (file-executable-p py)
-          (setq-local python-shell-interpreter py
-                      python-shell-interpreter-args "-i")))))
-  (add-hook 'python-mode-local-vars-hook #'my/python-use-venv-interpreter 90)
-
-  ;; Pin the python lsp servers: pylsp and ty-ls both register with priority
-  ;; -1, so without pinning the choice between them is arbitrary.  ty-ls is the
-  ;; main server (type checking, completions, hover); ruff runs as add-on
-  ;; server for linting/formatting.
-  (add-hook 'python-mode-local-vars-hook
-            (lambda ()
-              (setq-local lsp-enabled-clients '(ty-ls ruff))))
-
-  (spacemacs|define-custom-layout "@agenda"
-    :binding "s"
-    :body
-    (progn
-      (org-agenda nil "k")
-      (delete-other-windows)
-      (split-window-right)
-      (find-file
-       (expand-file-name
-        (format-time-string "%G-W%V.org")
-        "~/ownCloud/org/roam/areas/agenda/journal/"))
-      (ace-swap-window)))
-
-  (spacemacs|define-custom-layout "@org-roam"
-    :binding "r"
-    :body
-    (progn
-      (find-file "~/ownCloud/org/roam/areas/agenda/refile.org")
-      (split-window-right)
-      (find-file
-       (expand-file-name
-        (format-time-string "%G-W%V.org")
-        "~/ownCloud/org/roam/areas/agenda/journal/"))))
 
   ;; machine-local layouts & paths (not in version control)
   (let ((local (expand-file-name "local.el" "~/.spacemacs.d/")))
@@ -783,68 +722,11 @@ before packages are loaded."
   ;; disable all the space-doc stuff
   (setq spacemacs-space-doc-modificators nil)
 
-  (define-key yas-minor-mode-map (kbd "<C-tab>") 'yas-expand)
-
-  ;; enable fundamental-mode snippets for all modes
-  (add-hook 'yas-minor-mode-hook
-            (lambda () (yas-activate-extra-mode 'fundamental-mode)))
-
-  (when (file-directory-p "~/Nextcloud/resources/emacs/snippets")
-    (add-to-list 'yas-snippet-dirs "~/Nextcloud/resources/emacs/snippets"))
-
   (global-visual-line-mode t)
-
-  ;; fancy git icon
-  (advice-add 'vc-mode-line :after
-              (lambda (&rest _)
-                (when (stringp vc-mode)
-                  (let ((gitlogo (replace-regexp-in-string "^ Git." " Ⱶ " vc-mode)))
-                    (setq vc-mode gitlogo)))))
 
   (setq dired-listing-switches "-alhk")
   (setq delete-by-moving-to-trash nil)
   (setq wdired-allow-to-change-permissions t)
-
-  ;; Show the compilation buffer only briefly: bury its window a second after a
-  ;; successful run, keep it around on failure so the errors stay visible.
-  ;; Covers `SPC p c', `M-x compile' and `, c c' (typst-ts-compilation-mode
-  ;; derives from compilation-mode).
-  (defvar my/compilation-auto-close t
-    "When non-nil, bury the compilation window after a successful run.
-Toggle with `SPC t q'.")
-
-  (spacemacs|add-toggle compilation-auto-close
-    :status my/compilation-auto-close
-    :on (setq my/compilation-auto-close t)
-    :off (setq my/compilation-auto-close nil)
-    :documentation "Bury the compilation window after a successful run."
-    :evil-leader "tq")
-
-  (defun my/close-compilation-window-on-success (buffer msg)
-    "Bury BUFFER's window shortly after a successful compilation.
-MSG is the exit message.  Does nothing when `my/compilation-auto-close'
-is nil.  Grep-like buffers are left alone."
-    (when (and my/compilation-auto-close
-               (string-prefix-p "finished" msg)
-               (buffer-live-p buffer)
-               (with-current-buffer buffer (not (derived-mode-p 'grep-mode))))
-      (run-at-time
-       1 nil
-       (lambda (buf)
-         (when (buffer-live-p buf)
-           (when-let* ((win (get-buffer-window buf t)))
-             (quit-window nil win))))
-       buffer)))
-  (add-hook 'compilation-finish-functions
-            #'my/close-compilation-window-on-success)
-
-  ;; Make evil-mode up/down operate in screen lines instead of logical lines
-  (define-key evil-normal-state-map "j" 'evil-next-visual-line)
-  (define-key evil-normal-state-map "k" 'evil-previous-visual-line)
-
-  ;; Also in visual mode
-  (define-key evil-visual-state-map "j" 'evil-next-visual-line)
-  (define-key evil-visual-state-map "k" 'evil-previous-visual-line)
 
   (setq doc-view-resolution 300)
   (setq vc-follow-symlinks t)
@@ -856,217 +738,14 @@ is nil.  Grep-like buffers are left alone."
   ;; remove windmove-mode, shadows org bindings
   (windmove-mode 0)
 
-  (setq writeroom-width 120)
-  (setq writeroom-fullscreen-effect 'maximized)
-
-  ;; remove, handled by modeline
-  (setq anzu-cons-mode-line-p nil)
-
-  (setq doom-modeline-bar-width 3
-        doom-modeline-height 25
-        doom-modeline-major-mode-icon t
-        doom-modeline-buffer-file-name-style 'auto
-        doom-modeline-buffer-state-icon t
-        doom-modeline-minor-modes nil
-        doom-modeline-enable-word-count t
-        doom-modeline-modal-icon t
-        doom-modeline-github nil
-        doom-modeline-gnus nil
-        doom-modeline-irc nil
-        doom-modeline-lsp t
-        doom-modeline-indent-info nil
-        doom-modeline-check 'full)
-
-  (setq doom-modeline-env-version nil)
-  (setq mu4e-modeline-all-read '("R:" . "\U000f01f0 "))
-
-  ;; modeline shortcuts
-  ;; swap the defaults: SPC t m t toggles the modeline, SPC t m T the clock
-  (spacemacs/set-leader-keys
-    "tmt" #'spacemacs/toggle-mode-line
-    "tmT" #'spacemacs/toggle-display-time)
-
-  ;; SPC t m o: reduce the modeline to the time only, toggle again to restore.
-  ;; Own segment (no icon, no load average), rendered via
-  ;; `format-time-string' so it does not depend on `display-time-string'.
-  (doom-modeline-def-segment my-time-only
-    "Time-only modeline segment, e.g. 10:45 PM."
-    (when (doom-modeline--segment-visible 'my-time-only)
-      (propertize (format-time-string "%I:%M %p")
-                  'face (doom-modeline-face 'doom-modeline-time))))
-  ;; keep it visible in inactive windows (it is a break clock after all)
-  (add-to-list 'doom-modeline-always-visible-segments 'my-time-only)
-  ;; the " " on the left is required: with an empty left side the format
-  ;; list starts with nil and `format-mode-line' drops the right-align
-  ;; padding doom-modeline inserts, so the time would render on the left;
-  ;; the trailing spaces on the right are the margin to the window edge
-  (doom-modeline-def-modeline 'time-only
-    '(" ")
-    '(my-time-only "  "))
-
-  (defvar my/time-only-modeline-active nil
-    "Non-nil while the modeline shows the time only.")
-  (defvar my/time-only--saved-alist nil
-    "Saved `doom-modeline-mode-alist' while the time-only modeline is on.")
-  (defvar my/time-only--display-time nil
-    "Previous state of `display-time-mode' while the time-only modeline is on.")
-
-  (defun my/toggle-time-only-modeline ()
-    "Show only the time in the modeline; toggle back to the full modeline."
-    (interactive)
-    (if my/time-only-modeline-active
-        (progn
-          (setq doom-modeline-mode-alist my/time-only--saved-alist)
-          (display-time-mode my/time-only--display-time)
-          (doom-modeline-set-modeline 'main t)
-          (dolist (buf (buffer-list))
-            (with-current-buffer buf
-              (or (doom-modeline-auto-set-modeline)
-                  (doom-modeline-set-modeline 'main))))
-          (setq my/time-only-modeline-active nil))
-      (setq my/time-only--saved-alist doom-modeline-mode-alist
-            my/time-only--display-time (bound-and-true-p display-time-mode))
-      ;; without this, switching major mode (magit, pdf, ...) would set the
-      ;; buffer back to its special modeline while the time-only one is on
-      (setq doom-modeline-mode-alist nil)
-      ;; `display-time-mode' forces a modeline refresh every second, which
-      ;; keeps the clock ticking; restore its previous state on toggle off
-      (display-time-mode 1)
-      (doom-modeline-set-modeline 'time-only t)
-      (dolist (buf (buffer-list))
-        (with-current-buffer buf
-          (doom-modeline-set-modeline 'time-only)))
-      (setq my/time-only-modeline-active t)))
-
-  (spacemacs/set-leader-keys "tmo" #'my/toggle-time-only-modeline)
-
-  ;; org-agenda-kill can't be auto-evilified from C-k (conflicts with evil)
-  (with-eval-after-load 'org-agenda
-    (evil-define-key 'evilified org-agenda-mode-map
-      (kbd "K") 'org-agenda-kill))
-
   (setq persp-kill-foreign-buffer-behaviour nil)
 
-  (setq python-shell-prompt-detect-enabled nil
-        python-shell-prompt-regexp ">>> "
-        python-shell-prompt-block-regexp "\\.\\.\\. "
-        python-shell-prompt-output-regexp "")
   (with-eval-after-load 'markdown-mode
     (setq markdown-fontify-code-blocks-natively t
           markdown-enable-math t))
 
-  ;; ghostel: keep TUI apps (btop, htop, yazi) snappy by skipping the
-  ;; per-frame plain-text link scan of repainted regions.
-  (with-eval-after-load 'ghostel
-    (setq ghostel-enable-url-detection nil
-          ghostel-enable-file-detection nil))
-
-  (spacemacs/set-leader-keys "jd" 'consult-dir)
-
   (add-hook 'spacemacs-post-user-config-hook
             (lambda () (select-frame-set-input-focus (selected-frame))))
-
-  (advice-add 'evil-goto-line :after (lambda (&rest _) (recenter)))
-
-  (with-eval-after-load 'vertico
-    (setq vertico-sort-function #'vertico-sort-history-alpha)
-    (require 'vertico-multiform)
-    (vertico-multiform-mode)
-    (setq vertico-multiform-categories
-          '((file (vertico-sort-function . vertico-sort-alpha)))))
-
-  ;; SPC c c: prompt for a per-project compile command (make, task, anything)
-  ;; and remember it per project. SPC c r (recompile) re-runs the last one.
-  (spacemacs/set-leader-keys "cc" #'projectile-compile-project)
-
-  ;; Centered writing layout: larger font, centered text, fixed visible width.
-  ;; SPC w c w is scale 1 / 100 columns, SPC w c W scale 2 / 80; add further
-  ;; presets by wrapping `my/writing-layout-toggle' in a command of its own.
-  ;;
-  ;; `visual-fill-column-adjust-for-text-scale' has to be off here: on Emacs 29+
-  ;; `window-width' already reports remapped columns, so leaving it on applies
-  ;; the text scale a second time and the visible width drifts with the frame
-  ;; (61 columns in a 120-column frame, 98 in a 300-column one). With it off,
-  ;; WIDTH is exactly the visible column count.
-  (defvar-local my/writing-layout--saved nil
-    "Pre-toggle state to restore, or nil when the writing layout is off.")
-
-  (defvar-local my/writing-layout--active nil
-    "(SCALE . WIDTH) currently applied by `my/writing-layout-toggle'.")
-
-  (defun my/writing-layout-toggle (scale width &optional force)
-    "Toggle a centered writing layout in the current buffer.
-SCALE is a `text-scale-set' amount, WIDTH the visible column count.
-Called again with the same SCALE and WIDTH this turns the layout off;
-called with different ones it switches preset, still restoring the
-original buffer state when eventually turned off.  Non-nil FORCE always
-turns it on."
-    (require 'face-remap)              ; defines `text-scale-mode-amount'
-    (require 'visual-fill-column)      ; its vars must be buffer-local before setq
-    (if (and my/writing-layout--saved
-             (not force)
-             (equal my/writing-layout--active (cons scale width)))
-        (let ((state my/writing-layout--saved))
-          (setq my/writing-layout--saved nil
-                my/writing-layout--active nil)
-          (text-scale-set (nth 0 state))
-          (setq visual-fill-column-width (nth 1 state)
-                visual-fill-column-center-text (nth 2 state))
-          (kill-local-variable 'visual-fill-column-adjust-for-text-scale)
-          (visual-fill-column-mode (if (nth 3 state) 1 -1))
-          (visual-line-mode (if (nth 4 state) 1 -1)))
-      (unless my/writing-layout--saved  ; keep the pre-toggle state across re-runs
-        (setq my/writing-layout--saved
-              (list text-scale-mode-amount
-                    visual-fill-column-width
-                    visual-fill-column-center-text
-                    (bound-and-true-p visual-fill-column-mode)
-                    (bound-and-true-p visual-line-mode))))
-      (setq my/writing-layout--active (cons scale width))
-      (text-scale-set scale)
-      (setq-local visual-fill-column-adjust-for-text-scale nil)
-      (setq visual-fill-column-width width
-            visual-fill-column-center-text t)
-      (visual-line-mode 1)
-      (visual-fill-column-mode 1)))
-
-  (defun my/writing-layout (&optional arg)
-    "Toggle the centered writing layout at text scale 2 and 80 columns.
-With prefix ARG, force it on."
-    (interactive "P")
-    (my/writing-layout-toggle 2 80 arg))
-
-  (defun my/writing-layout-wide (&optional arg)
-    "Toggle the centered writing layout at text scale 1 and 100 columns.
-With prefix ARG, force it on."
-    (interactive "P")
-    (my/writing-layout-toggle 1 100 arg))
-
-  (spacemacs/set-leader-keys
-    "wcw" #'my/writing-layout-wide
-    "wcW" #'my/writing-layout)
-
-  ;; `SPC s j' (consult-jump-in-buffer → consult-imenu) builds an imenu index
-  ;; from an LSP buffer via `lsp--imenu-create-index'.  The categorized LSP index
-  ;; nests every item one level deeper than the built-in Python parser, and
-  ;; Emacs 30.2's native `imenu--truncate-items' runs `(length (car item))' on
-  ;; each item without a `stringp' guard, so it errors with
-  ;; `wrong-type-argument listp <pos>' as soon as an LSP server is active.
-  ;; Override it with a guarded version.
-  (defun my/imenu--truncate-items (menulist)
-    "Truncate item strings in MENULIST to `imenu-max-item-length'.
-Skips items whose car is not a string (the nested entries LSP imenu
-produces) to avoid `wrong-type-argument listp <pos>'."
-    (dolist (item menulist)
-      (when (and (stringp (car item))
-                 (numberp imenu-max-item-length)
-                 (> (length (car item)) imenu-max-item-length))
-        (setcar item (substring (car item) 0 imenu-max-item-length)))
-      (when (imenu--subalist-p item)
-        (my/imenu--truncate-items (cdr item))))
-    menulist)
-  (defalias 'imenu--truncate-items #'my/imenu--truncate-items)
-
   )
 
 

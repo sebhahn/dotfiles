@@ -21,7 +21,7 @@
 ;; along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 
-(defvar mu4e-installation-path nil
+(defvar mu4e-installation-path "/usr/local/share/emacs/site-lisp/mu4e"
   "Installation path for mu4e.")
 
 (defvar mu4e-spacemacs-layout-name "@Mail"

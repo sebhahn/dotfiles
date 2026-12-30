@@ -24,12 +24,45 @@
 
 (defconst my-org-packages
   '((org :location built-in)
+    (org-agenda :location built-in)
+    persp-mode
     cdlatex
     org-noter
     ox-typst))
 
 (defun my-org/post-init-cdlatex ()
   (add-hook 'org-mode-hook 'turn-on-org-cdlatex))
+
+(defun my-org/post-init-org-agenda ()
+  ;; org-agenda-kill can't be auto-evilified from C-k (conflicts with evil)
+  (with-eval-after-load 'org-agenda
+    (evil-define-key 'evilified org-agenda-mode-map
+      (kbd "K") 'org-agenda-kill)))
+
+(defun my-org/post-init-persp-mode ()
+  (spacemacs|define-custom-layout "@agenda"
+    :binding "s"
+    :body
+    (progn
+      (org-agenda nil "k")
+      (delete-other-windows)
+      (split-window-right)
+      (find-file
+       (expand-file-name
+        (format-time-string "%G-W%V.org")
+        "~/ownCloud/org/roam/areas/agenda/journal/"))
+      (ace-swap-window)))
+
+  (spacemacs|define-custom-layout "@org-roam"
+    :binding "r"
+    :body
+    (progn
+      (find-file "~/ownCloud/org/roam/areas/agenda/refile.org")
+      (split-window-right)
+      (find-file
+       (expand-file-name
+        (format-time-string "%G-W%V.org")
+        "~/ownCloud/org/roam/areas/agenda/journal/")))))
 
 (defun my-org/init-ox-typst ()
   (use-package ox-typst
@@ -190,7 +223,7 @@
 
       (setq org-journal-dir "~/ownCloud/org/roam/areas/agenda/journal")
       (setq org-journal-file-type 'weekly)
-      (setq org-journal-file-format "%Y-W%V.org")
+      (setq org-journal-file-format "%G-W%V.org")
       (setq org-journal-date-prefix "* ")
       (setq org-journal-date-format "%A, %d %B %Y")
       (setq org-journal-time-prefix "")

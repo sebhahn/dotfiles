@@ -59,6 +59,11 @@
     ;; mode-line spinner, so plain ghostel buffers keep their own defaults.
     :hook (rexel-block-mode . (lambda ()
                                 (setq-local ghostel-spinner-type nil))))
+  ;; ghostel: keep TUI apps (btop, htop, yazi) snappy by skipping the
+  ;; per-frame plain-text link scan of repainted regions.
+  (with-eval-after-load 'ghostel
+    (setq ghostel-enable-url-detection nil
+          ghostel-enable-file-detection nil))
   ;; Dashboard of Rex blocks with their program status (pi sessions),
   ;; bound to SPC o R and C-c C-r D
   (add-to-list 'load-path

@@ -281,6 +281,7 @@
           message-citation-line-function 'message-insert-formatted-citation-line)
 
     (setq mu4e-hide-index-messages t)
+    (setq mu4e-modeline-all-read '("R:" . "\U000f01f0 "))
 
     ;; add new bookmarks
 

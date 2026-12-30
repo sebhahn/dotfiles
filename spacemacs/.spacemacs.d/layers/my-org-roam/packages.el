@@ -165,8 +165,35 @@
   (spacemacs/set-leader-keys "obD" #'my/biblio-doi-to-zotero))
 
 (defun my-org-roam/init-citar ()
+  ;; Bound here and not in :config, which only runs once citar is loaded.
+  (spacemacs/declare-prefix "ob" "citar")
+  (spacemacs/set-leader-keys
+    "obo" 'citar-open
+    "obi" 'citar-insert-citation
+    "obb" 'citar-insert-bibtex
+    "obe" 'citar-insert-edit
+    "obc" 'citar-create-note
+    "obn" 'citar-open-notes
+    "obN" 'citar-open-note
+    "obf" 'citar-open-files
+    "obr" 'citar-org-roam-cited
+    "oba" 'citar-org-roam-ref-add
+    "obd" 'citar-dwim)
+  (spacemacs/set-leader-keys-for-major-mode 'org-mode
+    "rbo" 'citar-open
+    "rbi" 'citar-insert-citation
+    "rbb" 'citar-insert-bibtex
+    "rbe" 'citar-insert-edit
+    "rbc" 'citar-create-note
+    "rbn" 'citar-open-notes
+    "rbN" 'citar-open-note
+    "rbf" 'citar-open-files
+    "rbr" 'citar-org-roam-cited
+    "rba" 'citar-org-roam-ref-add
+    "rbd" 'citar-dwim)
   (use-package citar
     :after org
+    :commands (citar-insert-edit citar-create-note)
     :custom
     (org-cite-global-bibliography '("~/ownCloud/areas/research/latex/zotero.bib"))
     (org-cite-insert-processor 'citar)
@@ -189,32 +216,6 @@
     :config
     ;; (add-to-list 'citar-file-open-functions '("pdf" . citar-file-open-external))
     ;; (spacemacs/set-leader-keys "o b" 'citar-open)
-    (spacemacs/declare-prefix "ob" "citar")
-    (spacemacs/set-leader-keys
-      "obo" 'citar-open
-      "obi" 'citar-insert-citation
-      "obb" 'citar-insert-bibtex
-      "obe" 'citar-insert-edit
-      "obc" 'citar-create-note
-      "obn" 'citar-open-notes
-      "obN" 'citar-open-note
-      "obf" 'citar-open-files
-      "obr" 'citar-org-roam-cited
-      "oba" 'citar-org-roam-ref-add
-
-      "obd" 'citar-dwim)
-    (spacemacs/set-leader-keys-for-major-mode 'org-mode
-      "rbo" 'citar-open
-      "rbi" 'citar-insert-citation
-      "rbb" 'citar-insert-bibtex
-      "rbe" 'citar-insert-edit
-      "rbc" 'citar-create-note
-      "rbn" 'citar-open-notes
-      "rbN" 'citar-open-note
-      "rbf" 'citar-open-files
-      "rbr" 'citar-org-roam-cited
-      "rba" 'citar-org-roam-ref-add
-      "rbd" 'citar-dwim)
     (add-to-list 'citar-file-open-functions '("pdf" . (lambda (fpath) (start-process "zathura" "*zathura*" "/usr/bin/zathura" fpath))))))
 
 (defun my-org-roam/init-citar-embark ()
@@ -224,6 +225,9 @@
     :config (citar-embark-mode)))
 
 (defun my-org-roam/init-citar-org-roam ()
+  ;; not autoloaded by the package, and :after delays the use-package form
+  (autoload 'citar-org-roam-cited "citar-org-roam" nil t)
+  (autoload 'citar-org-roam-ref-add "citar-org-roam" nil t)
   (use-package citar-org-roam
     :after (citar org-roam)
     :config (citar-org-roam-mode)

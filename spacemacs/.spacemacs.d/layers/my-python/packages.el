@@ -46,9 +46,17 @@
 (defun my-python/post-init-python ()
   ;; NOTE: pet sets `python-shell-interpreter' to the project venv, but the
   ;; spacemacs python layer forces it back to an absolute system ipython3, so
-  ;; pet alone does not win. The interpreter is pinned last in
-  ;; `dotspacemacs/user-config' via `my/python-use-venv-interpreter' on
-  ;; `python-mode-local-vars-hook'. Do not set the interpreter here.
+  ;; pet alone does not win. The interpreter is pinned last (depth 90) via
+  ;; `my-python/use-venv-interpreter'. Do not set the interpreter here.
+  (add-hook 'python-mode-local-vars-hook #'my-python/use-venv-interpreter 90)
+  ;; has to run before `spacemacs//python-setup-backend' starts lsp
+  (add-hook 'python-mode-local-vars-hook #'my-python/pin-lsp-clients -10)
+
+  (setq python-shell-prompt-detect-enabled nil
+        python-shell-prompt-regexp ">>> "
+        python-shell-prompt-block-regexp "\\.\\.\\. "
+        python-shell-prompt-output-regexp "")
+
   (advice-add 'python-shell-completion-at-point :around
               (lambda (orig-fun &rest args)
                 (condition-case nil

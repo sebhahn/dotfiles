@@ -41,16 +41,20 @@
 ;;; Code:
 
 (defconst my-consult-packages
-  '(consult
-    consult-company
+  '(consult-company
     consult-notes
     consult-org-roam
     consult-dir
-    embark))
+    embark
+    vertico))
 
-(defun my-consult/post-init-consult()
-  (spacemacs/set-leader-keys
-    "fd" 'consult-fd))
+(defun my-consult/post-init-vertico ()
+  (with-eval-after-load 'vertico
+    (setq vertico-sort-function #'vertico-sort-history-alpha)
+    (require 'vertico-multiform)
+    (vertico-multiform-mode)
+    (setq vertico-multiform-categories
+          '((file (vertico-sort-function . vertico-sort-alpha))))))
 
 (defun my-consult/init-consult-dir ()
   (use-package consult-dir

@@ -23,12 +23,13 @@
 ;;; Code:
 
 (defconst my-mermaid-packages
-  '(org))
+  '(ob-mermaid))
 
-(defun my-mermaid/post-init-org ()
-  ;; ob-mermaid is installed via additional-packages; resolve the CLI when it
-  ;; loads.  Hard-coding a path breaks whenever the node install moves; nil
-  ;; would also work (ob-mermaid falls back to `executable-find' itself), but
-  ;; resolving here keeps the failure visible in this file.
+(defun my-mermaid/post-init-ob-mermaid ()
+  ;; ob-mermaid is installed by the org layer (`org-enable-mermaid-support');
+  ;; resolve the CLI when it loads.  Hard-coding a path breaks whenever the
+  ;; node install moves; nil would also work (ob-mermaid falls back to
+  ;; `executable-find' itself), but resolving here keeps the failure visible
+  ;; in this file.
   (with-eval-after-load 'ob-mermaid
     (setq ob-mermaid-cli-path (executable-find "mmdc"))))
