@@ -38,26 +38,46 @@
                      compilation-save-buffers-predicate)
   (compilation-start cmd t #'my-python--rotate-compilation-buffer))
 
-(defun my-python/python-execute-file ()
-  "Execute a python script in a shell."
-  (interactive)
+(defun my-python--file-command ()
+  "Return the shell command that runs the current file."
   (unless buffer-file-name
     (user-error "This buffer is not visiting a file"))
   (my-python/refresh-venv)
   ;; without a venv the interpreter is the global ipython, which does not see
   ;; the system packages and whose tracebacks compilation-mode cannot parse
-  (let* ((python (if python-shell-virtualenv-root python-shell-interpreter "python3"))
-         (cmd (format "%s %s"
-                      (shell-quote-argument
-                       (or (executable-find python)
-                           (user-error "%s not found" python)))
-                      (shell-quote-argument (file-name-nondirectory buffer-file-name)))))
+  (let ((python (if python-shell-virtualenv-root python-shell-interpreter "python3")))
+    (format "%s %s"
+            (shell-quote-argument
+             (or (executable-find python)
+                 (user-error "%s not found" python)))
+            (shell-quote-argument (file-name-nondirectory buffer-file-name)))))
+
+(defun my-python/python-execute-file ()
+  "Execute a python script in a shell."
+  (interactive)
+  (let ((cmd (my-python--file-command)))
     (setq my-python--last-cmd cmd
           my-python--last-dir default-directory)
     (my-python--run-cmd cmd)))
 
+(defun my-python/compile-file (arg)
+  "Like `spacemacs/python-execute-file', with `my-python--file-command'.
+With prefix ARG, edit the command first."
+  (interactive "P")
+  (let ((compile-command (my-python--file-command)))
+    (if arg
+        (call-interactively #'compile)
+      (compile compile-command t)
+      ;; the detection starts another python and blocks Emacs meanwhile
+      (let ((python-shell-prompt-detect-enabled nil))
+        (with-current-buffer "*compilation*"
+          (inferior-python-mode))))
+    ;; `compile' stores an edited command in `compile-command'
+    (setq my-python--last-cmd compile-command
+          my-python--last-dir default-directory)))
+
 (defun my-python/rerun-last-file ()
-  "Re-run the last python script executed via `my-python/python-execute-file'."
+  "Re-run the last python script, started with either execute command."
   (interactive)
   (if my-python--last-cmd
       (let ((default-directory my-python--last-dir))
