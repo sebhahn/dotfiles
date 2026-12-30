@@ -665,20 +665,6 @@ If you are unsure, try setting them in `dotspacemacs/user-config' first."
 
   (setq org-enable-roam-protocol t)
 
-  (defun dotfiles/machine-location ()
-    "Get the machine location. Either returns home or work at the moment"
-    (let ((machines '(("shahn" . work)
-                      ("project4" . work)
-                      ("project5" . work)
-                      ("project6" . work)
-                      ("project9" . work)
-                      ("project10" . work)
-                      ("project12" . work)
-                      ("project14" . work)
-                      ("radar01" . work)
-                      ("shahn-7490" . home))))
-      (cdr (assoc (system-name) machines))))
-
   (setq browse-url-generic-program "~/bin/zen-browser"
         org-odt-data-dir (expand-file-name "org" data-directory))
   (setq exec-path-from-shell-arguments '("-l"))

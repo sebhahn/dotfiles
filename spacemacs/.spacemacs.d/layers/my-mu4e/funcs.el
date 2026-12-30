@@ -1,10 +1,5 @@
 ;;; funcs.el --- my-mu4e layer functions file for Spacemacs.  -*- lexical-binding: t -*-
 
-(defun my-mu4e/refresh-work-only ()
-  (interactive)
-  (let ((mu4e-get-mail-command "mbsync tu"))
-    (mu4e-update-mail-and-index nil)))
-
 ;; ---------------------------------------------------------------------------
 ;; Fix replies to messages whose From/To/Cc/Reply-To display name is an
 ;; UNQUOTED string containing a comma (technically invalid per RFC 5322, e.g.

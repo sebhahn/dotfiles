@@ -281,7 +281,6 @@
     (evilified-state-evilify-map mu4e-headers-mode-map
       :mode mu4e-headers-mode
       :bindings
-      (kbd "C-c w") 'my-mu4e/refresh-work-only
       (kbd "C-j") 'mu4e-headers-next
       (kbd "C-k") 'mu4e-headers-prev
       (kbd "J") 'my-mu4e/mark-thread-read)
