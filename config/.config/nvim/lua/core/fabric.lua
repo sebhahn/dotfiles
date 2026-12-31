@@ -1,5 +1,9 @@
+local dir = vim.fn.expand("~/.config/fabric/patterns")
+if vim.fn.isdirectory(dir) == 0 then
+  return
+end
+
 local function load_patterns()
-  local dir = vim.fn.expand("~/.config/fabric/patterns")
   local patterns = {}
   for _, name in ipairs(vim.fn.readdir(dir)) do
     if vim.fn.isdirectory(dir .. "/" .. name) == 1 then
@@ -25,7 +29,14 @@ local function fabric_selection()
     if not choice then
       return
     end
-    vim.cmd(string.format("%d,%d!fabric --pattern %s", start_line, end_line, choice))
+    local lines = vim.api.nvim_buf_get_lines(0, start_line - 1, end_line, false)
+    local result = vim.system({ "fabric", "--pattern", choice }, { stdin = lines, text = true }):wait()
+    if result.code ~= 0 then
+      vim.notify("fabric failed: " .. result.stderr, vim.log.levels.ERROR)
+      return
+    end
+    local output = vim.split((result.stdout:gsub("\n$", "")), "\n")
+    vim.api.nvim_buf_set_lines(0, start_line - 1, end_line, false, output)
   end)
 end
 

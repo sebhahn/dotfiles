@@ -15,6 +15,9 @@ vim.opt.rtp:prepend(lazypath)
 vim.g.mapleader = " "
 vim.g.maplocalleader = ","
 
+-- options first, so they apply before any plugin loads
+require("core.options")
+
 -- Initialize lazy with dynamic loading of anything in the plugins directory
 require("lazy").setup("plugins", {
    checker = {
@@ -28,7 +31,5 @@ require("lazy").setup("plugins", {
   rocks = { enabled = false },
 })
 
--- these modules are not loaded by lazy
-require("core.options")
+-- not loaded by lazy
 require("core.fabric")
--- require("core.python")

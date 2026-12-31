@@ -12,14 +12,8 @@ return {
             "java $fileNameWithoutExt"
           },
           python = function()
-            if vim.fn.filereadable("pyproject.toml") == 1 or vim.fn.filereadable("uv.lock") == 1 then
-              return "uv run python3 -u $file"
-            end
-            local venv = vim.env.VIRTUAL_ENV
-            if venv then
-              return "cd $dir && " .. venv .. "/bin/python3 -u $fileName"
-            end
-            return "cd $dir && python3 -u $fileName"
+            local cmd, in_project = require("core.python").uv_run("python3 -u $file")
+            return in_project and cmd or "cd $dir && " .. cmd
           end,
           typescript = "deno run",
           rust = {
@@ -38,8 +32,10 @@ return {
               "rm /tmp/$fileNameWithoutExt",
             }
             vim.ui.input({ prompt = "Add more args:" }, function(input)
+                if not input then
+                  return
+                end
                 c_base[4] = input
-                vim.print(vim.tbl_extend("force", c_base, c_exec))
                 require("code_runner.commands").run_from_fn(vim.list_extend(c_base, c_exec))
             end)
           end,

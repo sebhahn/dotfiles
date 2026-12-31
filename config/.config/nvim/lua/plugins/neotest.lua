@@ -12,12 +12,8 @@ return {
       adapters = {
         require("neotest-python")({
           runner = "pytest",
-          python = function()
-            local venv = vim.env.VIRTUAL_ENV
-            if venv then
-              return venv .. "/bin/python"
-            end
-            return "python3"
+          python = function(root)
+            return require("core.python").python(root) or "python3"
           end,
         }),
       },

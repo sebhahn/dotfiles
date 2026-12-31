@@ -1,7 +1,8 @@
 return {
 	{
 		"nvim-treesitter/nvim-treesitter",
-    event = { "BufReadPre", "BufNewFile" },
+    branch = "main",
+    lazy = false, -- does not support lazy-loading
 		build = ":TSUpdate",
     dependencies = {
       {
@@ -15,10 +16,12 @@ return {
       -- installed with install(), which skips the ones already present.
       require("nvim-treesitter").install({
         "bash",
+        "c",
         "css",
         "dockerfile",
         "gitignore",
         "html",
+        "java",
         "javascript",
         "json",
         "lua",
@@ -26,6 +29,8 @@ return {
         "markdown_inline",
         -- no "org": that grammar comes from nvim-orgmode, not this registry
         "python",
+        "rust",
+        "toml",
         "tsx",
         "typescript",
         "vim",

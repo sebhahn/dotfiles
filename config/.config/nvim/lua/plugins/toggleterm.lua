@@ -27,6 +27,13 @@ return {
 		})
 
 		function _G.set_terminal_keymaps()
+			-- full-screen programs need these keys themselves
+			local name = vim.api.nvim_buf_get_name(0)
+			for _, cmd in ipairs({ "lazygit", "btop", "ncdu" }) do
+				if name:match("//%d+:" .. cmd) then
+					return
+				end
+			end
 			local opts = { noremap = true }
 			vim.api.nvim_buf_set_keymap(0, "t", "<esc>", [[<C-\><C-n>]], opts)
 			vim.api.nvim_buf_set_keymap(0, "t", "jk", [[<C-\><C-n>]], opts)
@@ -38,10 +45,30 @@ return {
 
 		vim.cmd("autocmd! TermOpen term://* lua set_terminal_keymaps()")
 		local Terminal = require("toggleterm.terminal").Terminal
-		local python = Terminal:new({ cmd = "uv run python3", hidden = true })
+
+		-- One terminal per project, so each REPL runs that project's Python.
+		local function repl(args, opts)
+			local terms = {}
+			local function get()
+				local cmd = require("core.python").uv_run(args)
+				terms[cmd] = terms[cmd] or Terminal:new(vim.tbl_extend("force", { cmd = cmd, hidden = true }, opts))
+				return terms[cmd]
+			end
+			local function toggle()
+				for _, term in pairs(terms) do
+					if term:is_open() then
+						return term:close()
+					end
+				end
+				get():open()
+			end
+			return get, toggle
+		end
+
+		local _, toggle_python = repl("python3", {})
 
 		function _PYTHON_TOGGLE()
-			python:toggle()
+			toggle_python()
 		end
 
 		local htop = Terminal:new({ cmd = "btop", hidden = true })
@@ -62,16 +89,18 @@ return {
 			lazygit:toggle()
 		end
 
-		local ipython = Terminal:new({ cmd = "uv run ipython", hidden = true, direction = "horizontal" })
+		-- --with: use the project's Python even if ipython isn't one of its dependencies
+		local get_ipython, toggle_ipython = repl("--with ipython ipython", { direction = "horizontal" })
 
 		function _IPYTHON_TOGGLE()
-			ipython:toggle()
+			toggle_ipython()
 		end
 
 		-- Run the current file in the persistent ipython REPL (Spyder-style
 		-- "Run File"), keeping the namespace alive between runs.
 		function _RUN_FILE_IN_REPL()
 			local file = vim.fn.expand("%:p")
+			local ipython = get_ipython()
 			local was_open = ipython:is_open()
 			if not was_open then
 				ipython:open()

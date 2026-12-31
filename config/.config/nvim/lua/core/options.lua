@@ -26,6 +26,7 @@ opt.termguicolors = true
 opt.background = "dark" -- colorschemes that can be light or dark will be made dark
 opt.signcolumn = "yes" -- show sign column so that text doesn't shift
 vim.diagnostic.config {
+  virtual_text = true, -- show messages inline
   float = { border = "rounded" }, -- add border to diagnostic popups
 }
 
@@ -39,8 +40,13 @@ opt.clipboard:append("unnamedplus") -- use system clipboard as default register
 opt.splitright = true -- split vertical window to the right
 opt.splitbelow = true -- split horizontal window to the bottom
 
--- consider - as part of keyword
-opt.iskeyword:append("-")
+-- consider - as part of keyword (css and lisp ftplugins already do this)
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = { "html", "scss", "less" },
+  callback = function()
+    vim.opt_local.iskeyword:append("-")
+  end,
+})
 
 -- disable the mouse while in nvim
 -- opt.mouse = ""
@@ -48,7 +54,7 @@ opt.iskeyword:append("-")
 -- folding
 opt.foldlevel = 20
 opt.foldmethod = "expr"
--- opt.foldexpr = "nvim_treesitter#foldexpr()" -- utilize treesitter folds
+opt.foldexpr = "v:lua.vim.treesitter.foldexpr()" -- utilize treesitter folds
 
 -- disable unused legacy providers (pure lua config)
 vim.g.loaded_python3_provider = 0

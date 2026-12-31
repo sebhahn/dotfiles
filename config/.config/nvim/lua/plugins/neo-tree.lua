@@ -12,6 +12,7 @@ return {
       width = 35,
     },
     filesystem = {
+      hijack_netrw_behavior = "disabled", -- oil handles directories
       filtered_items = {
         hide_dotfiles = false,
         hide_gitignored = true,

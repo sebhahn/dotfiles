@@ -7,7 +7,8 @@ return {
     vim.api.nvim_create_autocmd("LspAttach", {
       callback = function(ev)
         local map = function(mode, lhs, rhs)
-          vim.keymap.set(mode, lhs, rhs, { buffer = ev.buf })
+          -- nowait: don't pause gr for the built-in grr, grn, gra, ...
+          vim.keymap.set(mode, lhs, rhs, { buffer = ev.buf, nowait = true })
         end
         map("n", "gd", vim.lsp.buf.definition)
         map("n", "gr", vim.lsp.buf.references)
@@ -21,42 +22,36 @@ return {
       capabilities = require("cmp_nvim_lsp").default_capabilities(),
     })
 
-    -------------------------------------------------------
-    -- PYRIGHT
-    -------------------------------------------------------
+    -- nvim-lspconfig supplies cmd, filetypes and root markers; only overrides here
     vim.lsp.config("pyright", {
-      cmd = { "pyright-langserver", "--stdio" },
-      filetypes = { "python" },
-      root_markers = { "pyproject.toml", "setup.py", ".git" },
-      settings = {
-        python = {
-          venvPath = ".",
-          venv = ".venv",
-        },
+      -- nearest directory with any of these, so a bare .venv also counts as a project
+      root_markers = {
+        { "pyrightconfig.json", "pyproject.toml", ".venv", "setup.py", "setup.cfg", "requirements.txt", "Pipfile" },
+        ".git",
       },
+      -- With pull diagnostics, nvim can cancel the first request while pyright
+      -- loads the project; pyright then only replies "unchanged" and errors
+      -- never show. Pushed diagnostics don't have that race.
+      init_options = { disablePullDiagnostics = true },
+      before_init = function(_, config)
+        local python = require("core.python")
+        local dir = config.root_dir or vim.fn.getcwd()
+        config.settings.python.pythonPath = python.python(dir) or python.uv_find(dir)
+      end,
     })
-    vim.lsp.enable("pyright")
 
-    -------------------------------------------------------
-    -- YAML LS
-    -------------------------------------------------------
-    vim.lsp.config("yamlls", {
-      cmd = { "yaml-language-server", "--stdio" },
-      filetypes = { "yaml" },
-      root_markers = { ".git" },
-      settings = {
-        yaml = { validate = true },
-      },
+    -- linting and quick fixes; formatting goes through conform
+    vim.lsp.config("ruff", {
+      cmd = function(dispatchers, config)
+        return vim.lsp.rpc.start({ require("core.python").ruff(config.root_dir), "server" }, dispatchers)
+      end,
+      root_markers = { { "pyproject.toml", "ruff.toml", ".ruff.toml", ".venv" }, ".git" },
+      on_attach = function(client)
+        client.server_capabilities.hoverProvider = false -- leave K to pyright
+      end,
     })
-    vim.lsp.enable("yamlls")
 
-    -------------------------------------------------------
-    -- LUA LS
-    -------------------------------------------------------
     vim.lsp.config("lua_ls", {
-      cmd = { "lua-language-server" },
-      filetypes = { "lua" },
-      root_markers = { ".luarc.json", ".git" },
       settings = {
         Lua = {
           diagnostics = {
@@ -65,6 +60,7 @@ return {
         },
       },
     })
-    vim.lsp.enable("lua_ls")
+
+    vim.lsp.enable({ "pyright", "ruff", "yamlls", "lua_ls" })
   end,
 }

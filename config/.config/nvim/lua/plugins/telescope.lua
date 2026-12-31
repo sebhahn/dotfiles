@@ -1,8 +1,5 @@
 return {
-	{
-		"nvim-telescope/telescope-ui-select.nvim",
-		"nvim-telescope/telescope-file-browser.nvim",
-	},
+	{ "nvim-telescope/telescope-ui-select.nvim" },
 	{
 		"nvim-telescope/telescope.nvim",
 		dependencies = {
@@ -21,7 +18,7 @@ return {
 
       require("project_nvim").setup({
         detection_methods = { "pattern", "lsp" },
-        patterns = { ".git", ".projectile", "pyproject.toml", "setup.py", "Makefile", ".svn", ".hg" },
+        patterns = { ".git", ".projectile", "pyproject.toml", ".venv", "setup.py", "Makefile", ".svn", ".hg" },
         silent_chdir = true,
         show_hidden = true,
       })
@@ -48,7 +45,6 @@ return {
       telescope.load_extension("fzf")
       telescope.load_extension("ui-select")
       telescope.load_extension("projects")
-      telescope.load_extension("file_browser")
     end,
 	},
 }
