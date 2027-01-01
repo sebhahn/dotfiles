@@ -4,7 +4,7 @@ return {
   opts = {},
   keys = {
     {
-      "<leader><leader>",
+      "<leader>jj",
       mode = { "n", "x", "o" },
       function()
         require("flash").jump()
@@ -12,7 +12,7 @@ return {
       desc = "Flash jump",
     },
     {
-      "<leader>/",
+      "<leader>jt",
       mode = { "n", "x", "o" },
       function()
         require("flash").treesitter()

@@ -1,5 +1,6 @@
 return {
 	{ "nvim-telescope/telescope-ui-select.nvim" },
+	{ "nvim-telescope/telescope-file-browser.nvim" },
 	{
 		"nvim-telescope/telescope.nvim",
 		dependencies = {
@@ -23,6 +24,16 @@ return {
         show_hidden = true,
       })
 
+      -- ~/.venv makes the home directory look like a project; ignore it
+      local project = require("project_nvim.project")
+      local get_project_root = project.get_project_root
+      project.get_project_root = function()
+        local root, method = get_project_root()
+        if root ~= vim.env.HOME then
+          return root, method
+        end
+      end
+
       local telescope = require("telescope")
       local actions = require("telescope.actions")
 
@@ -40,11 +51,17 @@ return {
               },
             },
           },
+          pickers = {
+            find_files = {
+              find_command = { "rg", "--files", "--hidden", "-g", "!.git" },
+            },
+          },
       })
 
       telescope.load_extension("fzf")
       telescope.load_extension("ui-select")
       telescope.load_extension("projects")
+      telescope.load_extension("file_browser")
     end,
 	},
 }

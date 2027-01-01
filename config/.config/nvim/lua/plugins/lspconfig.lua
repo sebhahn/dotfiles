@@ -14,6 +14,11 @@ return {
         map("n", "gr", vim.lsp.buf.references)
         map("n", "K", vim.lsp.buf.hover)
         map("i", "<C-k>", vim.lsp.buf.signature_help)
+
+        local client = vim.lsp.get_client_by_id(ev.data.client_id)
+        if client and client.name == "tinymist" then
+          vim.api.nvim_buf_call(ev.buf, require("core.typst").pin_main)
+        end
       end,
     })
 
@@ -61,6 +66,6 @@ return {
       },
     })
 
-    vim.lsp.enable({ "pyright", "ruff", "yamlls", "lua_ls" })
+    vim.lsp.enable({ "pyright", "ruff", "yamlls", "lua_ls", "tinymist" })
   end,
 }

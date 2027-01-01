@@ -1,10 +1,20 @@
 return {
   "CRAG666/code_runner.nvim",
   config = function()
-    local preview_cmd = "zathura" -- change to your PDF viewer (evince, okular, …)
+    local preview_cmd = "evince" -- change to your PDF viewer (zathura, okular, …)
     local code_runner = require("code_runner")
+    local last_python -- last started script, for <localleader>cl
+
     code_runner.setup({
         focus = false,
+        before_run_filetype = function()
+          if vim.bo.filetype == "python" then
+            last_python = {
+              cmd = require("code_runner.commands").get_filetype_command(),
+              name = vim.fn.expand("%:t:r"),
+            }
+          end
+        end,
         filetype = {
           java = {
             "cd $dir &&",
@@ -39,27 +49,8 @@ return {
                 require("code_runner.commands").run_from_fn(vim.list_extend(c_base, c_exec))
             end)
           end,
-          tex = function(...)
-            require("code_runner.hooks.ui").select {
-              Single = function()
-                local preview = require "code_runner.hooks.preview_pdf"
-                preview.run {
-                  command = "tectonic",
-                  args = { "$fileName", "--keep-logs", "-o", "/tmp" },
-                  preview_cmd = preview_cmd,
-                  overwrite_output = "/tmp",
-                }
-              end,
-              Project = function()
-                local cr_au = require "code_runner.hooks.autocmd"
-                cr_au.stop_job()
-                os.execute "tectonic -X build --keep-logs --open &> /dev/null &"
-                local fn = function()
-                  os.execute "tectonic -X build --keep-logs &> /dev/null &"
-                end
-                cr_au.create_au_write(fn)
-              end,
-                                                   }
+          tex = function()
+            vim.cmd("VimtexCompile") -- latexmk, recompiles on save; again to stop
           end,
           markdown = function(...)
             local hook = require "code_runner.hooks.preview_pdf"
@@ -67,14 +58,14 @@ return {
               Normal = function()
                 hook.run {
                   command = "pandoc",
-                  args = { "$fileName", "-o", "$tmpFile", "-t pdf" },
+                  args = { "$fileName", "-o", "$tmpFile", "-tpdf" },
                   preview_cmd = preview_cmd,
                 }
               end,
               Presentation = function()
                 hook.run {
                   command = "pandoc",
-                  args = { "$fileName", "-o", "$tmpFile", "-t beamer" },
+                  args = { "$fileName", "-o", "$tmpFile", "-tbeamer" },
                   preview_cmd = preview_cmd,
                 }
               end,
@@ -91,10 +82,20 @@ return {
         },
     })
 
+    local function rerun_python()
+      if not last_python then
+        vim.notify("No python file has been run yet", vim.log.levels.WARN)
+        return
+      end
+      local utils = require("code_runner.utils").new(require("code_runner.options").get())
+      utils:runMode(last_python.cmd, last_python.name)
+    end
+
     vim.api.nvim_create_autocmd("FileType", {
       pattern = "python",
       callback = function()
         vim.keymap.set("n", "<localleader>cc", "<cmd>RunFile<CR>", { buffer = true, desc = "Run file" })
+        vim.keymap.set("n", "<localleader>cl", rerun_python, { buffer = true, desc = "Rerun last file" })
       end,
     })
 

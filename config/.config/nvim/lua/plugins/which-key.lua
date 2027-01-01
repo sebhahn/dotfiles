@@ -13,6 +13,12 @@ return {
     local wk = require("which-key")
 
     wk.add({
+      { "<leader><leader>", "<cmd>Telescope commands<CR>", desc = "Commands" },
+      { "<leader><Tab>", "<cmd>buffer #<CR>", desc = "Last buffer" },
+      { "<leader>/", "<cmd>Telescope live_grep<CR>", desc = "Search project" },
+      { "<leader>*", "<cmd>Telescope grep_string<CR>", desc = "Search word in project", mode = { "n", "x" } },
+      { "<leader>'", "<cmd>lua _SHELL_TOGGLE()<CR>", desc = "Shell" },
+
       { "<leader>a", group = "applications" },
       { "<leader>aa", "<cmd>Alpha<CR>", desc = "Alpha" },
       { "<leader>al", "<cmd>Lazy<CR>", desc = "Lazy" },
@@ -24,6 +30,10 @@ return {
       { "<leader>bf", "<cmd>Telescope buffers<CR>", desc = "Find buffers" },
       { "<leader>bn", "<cmd>bnext<CR>", desc = "Next buffer" },
       { "<leader>bp", "<cmd>bprevious<CR>", desc = "Previous buffer" },
+
+      { "<leader>c", group = "compile/comment" },
+      { "<leader>cc", "<cmd>lua require('core.project').compile()<CR>", desc = "Compile project" },
+      { "<leader>cr", "<cmd>lua require('core.project').recompile()<CR>", desc = "Recompile" },
 
       { "<leader>e", group = "explorer" },
       { "<leader>ec", "<cmd>Neotree close<CR>", desc = "Neo-tree close" },
@@ -44,8 +54,34 @@ return {
       },
       {
         "<leader>ff",
-        "<cmd>lua require('telescope.builtin').find_files({find_command = {'rg', '--files', '--hidden', '-g', '!.git' }})<CR>",
-        desc = "Find files",
+        function()
+          -- start in the buffer's directory (also from oil), else in cwd
+          local dir = vim.fn.expand("%:p:h"):gsub("^oil://", "")
+          require("telescope").extensions.file_browser.file_browser({
+            path = vim.fn.isdirectory(dir) == 1 and dir or vim.fn.getcwd(),
+            hidden = true,
+            respect_gitignore = false,
+            no_ignore = true,
+            hide_parent_dir = true, -- <BS> goes up; keeps <Tab> off "../"
+            attach_mappings = function(_, map)
+              -- complete like spacemacs: enter folder, or fill in file name
+              map("i", "<Tab>", function(prompt_bufnr)
+                local state = require("telescope.actions.state")
+                local entry = state.get_selected_entry()
+                if not entry then
+                  return
+                end
+                if vim.fn.isdirectory(entry.value) == 1 then
+                  require("telescope").extensions.file_browser.actions.open_dir(prompt_bufnr)
+                else
+                  state.get_current_picker(prompt_bufnr):set_prompt(vim.fs.basename(entry.value))
+                end
+              end)
+              return true
+            end,
+          })
+        end,
+        desc = "Browse files",
       },
       {
         "<leader>fg",
@@ -73,8 +109,8 @@ return {
 
       {
         "<leader>fz",
-        "<cmd>Telescope current_buffer_fuzzy_find<CR>",
-        desc = "Fuzzy find buffers",
+        "<cmd>Telescope find_files<CR>",
+        desc = "Find files",
       },
 
       { "<leader>g", group = "git/version-control" },
@@ -127,6 +163,8 @@ return {
       { "<leader>Hm", "<cmd>Telescope man_pages<CR>", desc = "Man pages" },
       { "<leader>Hr", "<cmd>Telescope registers<CR>", desc = "Registers" },
 
+      { "<leader>j", group = "jump" },
+
       { "<leader>l", group = "lsp" },
       { "<leader>la", "<cmd>lua vim.lsp.buf.code_action()<cr>", desc = "code action" },
       { "<leader>ld", "<cmd>lua vim.lsp.buf.definition()<cr>", desc = "definition" },
@@ -154,12 +192,27 @@ return {
         desc = "agenda",
       },
       {
-        "<leader>oo",
+        "<leader>oc",
         "<cmd>lua require('orgmode').action('capture.prompt')<CR>",
         desc = "capture",
       },
+      {
+        "<leader>oo",
+        "<cmd>lua require('orgmode').action('agenda.prompt')<CR>",
+        desc = "agenda",
+      },
 
       { "<leader>p", group = "project" },
+      { "<leader>pb", "<cmd>Telescope buffers cwd_only=true<CR>", desc = "Project buffers" },
+      { "<leader>pc", "<cmd>lua require('core.project').compile()<CR>", desc = "Compile project" },
+      { "<leader>pD", "<cmd>lua require('oil').open(vim.fn.getcwd())<CR>", desc = "Open project root" },
+      { "<leader>pk", "<cmd>lua require('core.project').kill_buffers()<CR>", desc = "Kill project buffers" },
+      { "<leader>pr", "<cmd>Telescope oldfiles cwd_only=true<CR>", desc = "Recent project files" },
+      {
+        "<leader>pf",
+        "<cmd>Telescope find_files<CR>",
+        desc = "Find files",
+      },
       {
         "<leader>pp",
         "<cmd>lua require('telescope').extensions.projects.projects{}<CR>",
@@ -193,6 +246,7 @@ return {
         "<cmd>Telescope current_buffer_fuzzy_find<CR>",
         desc = "Find in current buffer",
       },
+      { "<leader>sl", "<cmd>Telescope resume<CR>", desc = "Resume last search" },
       { "<leader>sm", "<cmd>Telescope marks<CR>", desc = "Telescope bookmarks" },
 
       -- s = {
@@ -243,14 +297,20 @@ return {
       { "<leader>wR", "<C-w>r", desc = "Rotate window backward" },
       { "<leader>wd", "<cmd>close<CR>", desc = "Close current split" },
       { "<leader>we", "<C-w>=", desc = "Make splits equal size" },
-      { "<leader>wh", "5<C-w>>", desc = "Split windows width bigger" },
-      { "<leader>wj", "<C-w>+", desc = "Split windows height taller" },
-      { "<leader>wk", "<C-w>-", desc = "Split windows height shorter" },
-      { "<leader>wl", "5<C-w><", desc = "Split windows width smaller" },
+      { "<leader>wh", "<C-w>h", desc = "Window left" },
+      { "<leader>wj", "<C-w>j", desc = "Window down" },
+      { "<leader>wk", "<C-w>k", desc = "Window up" },
+      { "<leader>wl", "<C-w>l", desc = "Window right" },
+      { "<leader>wH", "5<C-w>>", desc = "Split windows width bigger" },
+      { "<leader>wJ", "<C-w>+", desc = "Split windows height taller" },
+      { "<leader>wK", "<C-w>-", desc = "Split windows height shorter" },
+      { "<leader>wL", "5<C-w><", desc = "Split windows width smaller" },
       { "<leader>wm", "<cmd>MaximizerToggle<CR>", desc = "Maximize window" },
       { "<leader>wr", "<C-w><C-r>", desc = "Rotate window forward" },
       { "<leader>ws", "<C-w>s", desc = "Split window horizontally" },
       { "<leader>wv", "<C-w>v", desc = "Split window vertically" },
+      { "<leader>w/", "<C-w>v", desc = "Split window vertically" },
+      { "<leader>w-", "<C-w>s", desc = "Split window horizontally" },
       { "<leader>ww", "<C-w>w", desc = "Other window" },
 
       { "<leader>x", group = "trouble" },

@@ -108,9 +108,28 @@ return {
 			ipython:send('%run "' .. file .. '"', was_open)
 		end
 
+		-- Send the selected lines to the same REPL, as one bracketed paste so
+		-- ipython takes them as a single cell.
+		local function send_selection()
+			local first, last = vim.fn.line("v"), vim.fn.line(".")
+			if first > last then
+				first, last = last, first
+			end
+			local lines = vim.api.nvim_buf_get_lines(0, first - 1, last, false)
+			vim.cmd("normal! \27")
+			local text = vim.text.indent(0, table.concat(lines, "\n"))
+			local ipython = get_ipython()
+			if not ipython:is_open() then
+				ipython:open()
+			end
+			-- the trailing newline closes an indented block
+			ipython:send("\27[200~" .. text .. "\n\27[201~", true)
+		end
+
 		vim.api.nvim_create_autocmd("FileType", {
 			pattern = "python",
 			callback = function()
+				vim.keymap.set("x", "<localleader>sr", send_selection, { buffer = true, desc = "Send lines to REPL" })
 				vim.keymap.set("n", "<localleader>cr", "<cmd>lua _RUN_FILE_IN_REPL()<CR>", { buffer = true, desc = "Run file in REPL" })
 			end,
 		})
