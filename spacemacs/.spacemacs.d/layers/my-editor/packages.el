@@ -2,14 +2,22 @@
 
 ;;; Commentary:
 
-;; General editing tweaks: evil motions, snippets, vterm, compilation and imenu.
+;; General editing tweaks: evil motions, completion, snippets, vterm,
+;; compilation and imenu.
 
 ;;; Code:
 
 (defconst my-editor-packages
-  '(evil
+  '(company
+    evil
     vterm
     yasnippet))
+
+(defun my-editor/post-init-company ()
+  (add-hook 'lsp-completion-mode-hook #'my-editor/merge-lsp-completion)
+  ;; runs before the sorting by usage, which company-statistics appends
+  (with-eval-after-load 'company
+    (add-to-list 'company-transformers #'my-editor/company-prefix-first)))
 
 (defun my-editor/post-init-evil ()
   ;; Make evil-mode up/down operate in screen lines instead of logical lines

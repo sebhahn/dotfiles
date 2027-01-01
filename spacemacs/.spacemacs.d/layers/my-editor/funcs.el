@@ -50,3 +50,44 @@ produces) to avoid `wrong-type-argument listp <pos>'."
     (when (imenu--subalist-p item)
       (my-editor//imenu-truncate-items (cdr item))))
   menulist)
+
+;; Company only asks the first backend that has an answer, and lsp-mode puts
+;; `company-capf' first, so snippets and words never show up next to the
+;; language server's candidates.  Group them into one list instead.
+;; `auto-completion-enable-snippets-in-popup' does not cover this backend.
+(defun my-editor/company-snippets (command &optional arg &rest args)
+  "Like `company-yasnippet', but offer nothing without a prefix.
+Otherwise every snippet is listed after a dot.  COMMAND, ARG and ARGS are
+those of a company backend."
+  (interactive (list 'interactive))
+  (unless (and (eq command 'candidates) (string-empty-p arg))
+    (apply #'company-yasnippet command arg args)))
+
+(defun my-editor/merge-lsp-completion ()
+  "Show language server, snippet and word candidates in one popup."
+  (when (bound-and-true-p lsp-completion-mode)
+    (let ((merged '(company-capf :separate
+                                 my-editor/company-snippets
+                                 company-dabbrev-code
+                                 company-dabbrev)))
+      (setq-local company-backends
+                  `(company-files
+                    ,merged
+                    ,@(seq-difference company-backends
+                                      `(company-files company-capf ,merged)))))))
+
+(defun my-editor/company-prefix-first (candidates)
+  "Move CANDIDATES starting with the typed text before fuzzy matches.
+Language servers return many fuzzy matches, which would bury the snippets
+and words.  Also drops words that another backend offers already."
+  (let ((seen (make-hash-table :test #'equal))
+        (prefix (or company-prefix ""))
+        exact fuzzy)
+    (dolist (candidate candidates)
+      (let ((snippet (get-text-property 0 'yas-template candidate)))
+        (unless (and (not snippet) (gethash candidate seen))
+          (unless snippet (puthash candidate t seen))
+          (if (string-prefix-p prefix candidate t)
+              (push candidate exact)
+            (push candidate fuzzy)))))
+    (nconc (nreverse exact) (nreverse fuzzy))))
