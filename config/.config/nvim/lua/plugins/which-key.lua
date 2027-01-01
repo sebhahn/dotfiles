@@ -54,33 +54,7 @@ return {
       },
       {
         "<leader>ff",
-        function()
-          -- start in the buffer's directory (also from oil), else in cwd
-          local dir = vim.fn.expand("%:p:h"):gsub("^oil://", "")
-          require("telescope").extensions.file_browser.file_browser({
-            path = vim.fn.isdirectory(dir) == 1 and dir or vim.fn.getcwd(),
-            hidden = true,
-            respect_gitignore = false,
-            no_ignore = true,
-            hide_parent_dir = true, -- <BS> goes up; keeps <Tab> off "../"
-            attach_mappings = function(_, map)
-              -- complete like spacemacs: enter folder, or fill in file name
-              map("i", "<Tab>", function(prompt_bufnr)
-                local state = require("telescope.actions.state")
-                local entry = state.get_selected_entry()
-                if not entry then
-                  return
-                end
-                if vim.fn.isdirectory(entry.value) == 1 then
-                  require("telescope").extensions.file_browser.actions.open_dir(prompt_bufnr)
-                else
-                  state.get_current_picker(prompt_bufnr):set_prompt(vim.fs.basename(entry.value))
-                end
-              end)
-              return true
-            end,
-          })
-        end,
+        "<cmd>lua require('core.browse').files()<CR>",
         desc = "Browse files",
       },
       {
@@ -164,17 +138,32 @@ return {
       { "<leader>Hr", "<cmd>Telescope registers<CR>", desc = "Registers" },
 
       { "<leader>j", group = "jump" },
+      { "<leader>jd", "<cmd>lua require('core.browse').recent_dirs()<CR>", desc = "Recent directories" },
 
-      { "<leader>l", group = "lsp" },
-      { "<leader>la", "<cmd>lua vim.lsp.buf.code_action()<cr>", desc = "code action" },
-      { "<leader>ld", "<cmd>lua vim.lsp.buf.definition()<cr>", desc = "definition" },
-      { "<leader>lf", "<cmd>lua require('conform').format({ async = true, lsp_format = 'fallback' })<cr>", desc = "format" },
-      { "<leader>lk", "<cmd>lua vim.lsp.buf.hover()<cr>", desc = "hover" },
-      { "<leader>lr", "<cmd>lua vim.lsp.buf.references()<cr>", desc = "references" },
-      { "<leader>ln", "<cmd>lua vim.lsp.buf.rename()<cr>", desc = "rename" },
-      { "<leader>ls", "<cmd>Telescope lsp_document_symbols<cr>", desc = "document symbols" },
-      { "<leader>lS", "<cmd>Telescope lsp_dynamic_workspace_symbols<cr>", desc = "workspace symbols" },
-      { "<leader>lh", "<cmd>lua vim.lsp.buf.signature_help()<cr>", desc = "signature help" },
+      { "<leader>l", group = "layouts (tabs)" },
+      { "<leader>l1", "1gt", desc = "Tab 1" },
+      { "<leader>l2", "2gt", desc = "Tab 2" },
+      { "<leader>l3", "3gt", desc = "Tab 3" },
+      { "<leader>l4", "4gt", desc = "Tab 4" },
+      { "<leader>l5", "5gt", desc = "Tab 5" },
+      { "<leader>l6", "6gt", desc = "Tab 6" },
+      { "<leader>l7", "7gt", desc = "Tab 7" },
+      { "<leader>l8", "8gt", desc = "Tab 8" },
+      { "<leader>l9", "9gt", desc = "Tab 9" },
+      { "<leader>ld", "<cmd>tabclose<CR>", desc = "Close tab" },
+      { "<leader>ll", "<cmd>lua require('core.project').select_tab()<CR>", desc = "Select tab" },
+      { "<leader>ln", "<cmd>tabnew<CR>", desc = "New tab" },
+
+      { "<leader>m", group = "lsp" },
+      { "<leader>ma", "<cmd>lua vim.lsp.buf.code_action()<cr>", desc = "code action" },
+      { "<leader>md", "<cmd>lua vim.lsp.buf.definition()<cr>", desc = "definition" },
+      { "<leader>mf", "<cmd>lua require('conform').format({ async = true, lsp_format = 'fallback' })<cr>", desc = "format" },
+      { "<leader>mk", "<cmd>lua vim.lsp.buf.hover()<cr>", desc = "hover" },
+      { "<leader>mr", "<cmd>lua vim.lsp.buf.references()<cr>", desc = "references" },
+      { "<leader>mn", "<cmd>lua vim.lsp.buf.rename()<cr>", desc = "rename" },
+      { "<leader>ms", "<cmd>Telescope lsp_document_symbols<cr>", desc = "document symbols" },
+      { "<leader>mS", "<cmd>Telescope lsp_dynamic_workspace_symbols<cr>", desc = "workspace symbols" },
+      { "<leader>mh", "<cmd>lua vim.lsp.buf.signature_help()<cr>", desc = "signature help" },
 
       { "<leader>n", group = "neotest" },
       { "<leader>nr", "<cmd>lua require('neotest').run.run()<CR>", desc = "run nearest" },
@@ -261,7 +250,16 @@ return {
       --   C = { "<cmd>Telescope commands<cr>", "Commands" },
       -- },
 
-      { "<leader>t", group = "terminal" },
+      { "<leader>t", group = "terminal/toggle" },
+      { "<leader>t.", "<cmd>lua require('core.writing').toggle_coach()<CR>", desc = "Toggle writing coach" },
+      {
+        "<leader>tq",
+        function()
+          vim.g.keep_compile_window = not vim.g.keep_compile_window
+          vim.notify("Close compile window on success " .. (vim.g.keep_compile_window and "off" or "on"))
+        end,
+        desc = "Toggle compile auto-close",
+      },
       { "<leader>tf", "<cmd>ToggleTerm direction=float<CR>", desc = "Float" },
       { "<leader>tc", "<cmd>lua _NCDU_TOGGLE()<CR>", desc = "ncdu" },
       { "<leader>ti", "<cmd>lua _IPYTHON_TOGGLE()<CR>", desc = "ipython" },
@@ -294,6 +292,14 @@ return {
       { "<leader>Tr", "<cmd>set rnu!<CR>", desc = "toggle-relative-number" },
 
       { "<leader>w", group = "windows" },
+      {
+        "<leader>w.",
+        function()
+          wk.show({ keys = "<leader>w", loop = true })
+        end,
+        desc = "Window mode (repeat keys, Esc ends)",
+      },
+      { "<leader>wc", group = "centered layout" },
       { "<leader>wR", "<C-w>r", desc = "Rotate window backward" },
       { "<leader>wd", "<cmd>close<CR>", desc = "Close current split" },
       { "<leader>we", "<C-w>=", desc = "Make splits equal size" },
@@ -301,10 +307,10 @@ return {
       { "<leader>wj", "<C-w>j", desc = "Window down" },
       { "<leader>wk", "<C-w>k", desc = "Window up" },
       { "<leader>wl", "<C-w>l", desc = "Window right" },
-      { "<leader>wH", "5<C-w>>", desc = "Split windows width bigger" },
+      { "<leader>wH", "<cmd>vertical resize +5<CR>", desc = "Split windows width bigger" },
       { "<leader>wJ", "<C-w>+", desc = "Split windows height taller" },
       { "<leader>wK", "<C-w>-", desc = "Split windows height shorter" },
-      { "<leader>wL", "5<C-w><", desc = "Split windows width smaller" },
+      { "<leader>wL", "<cmd>vertical resize -5<CR>", desc = "Split windows width smaller" },
       { "<leader>wm", "<cmd>MaximizerToggle<CR>", desc = "Maximize window" },
       { "<leader>wr", "<C-w><C-r>", desc = "Rotate window forward" },
       { "<leader>ws", "<C-w>s", desc = "Split window horizontally" },

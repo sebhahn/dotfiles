@@ -39,7 +39,7 @@ return {
 
     local keymap = vim.keymap -- for conciseness
 
-    keymap.set({ "n", "v" }, "<leader>lp", function()
+    keymap.set({ "n", "v" }, "<leader>mp", function()
       conform.format({
         lsp_format = "fallback",
         async = false,

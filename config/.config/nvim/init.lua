@@ -33,3 +33,4 @@ require("lazy").setup("plugins", {
 
 -- not loaded by lazy
 require("core.fabric")
+require("core.writing")

@@ -21,6 +21,7 @@ return {
         detection_methods = { "pattern", "lsp" },
         patterns = { ".git", ".projectile", "pyproject.toml", ".venv", "setup.py", "Makefile", ".svn", ".hg" },
         silent_chdir = true,
+        scope_chdir = "tab", -- each tab has its own project
         show_hidden = true,
       })
 

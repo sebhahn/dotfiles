@@ -18,6 +18,14 @@ return {
             cond = lazy_status.has_updates,
             color = { fg = "#ff9e64" },
           },
+          {
+            function()
+              return "WC" -- writing coach is recording
+            end,
+            cond = function()
+              return vim.b.writing_coach == true
+            end,
+          },
           { "encoding" },
           { "fileformat" },
           { "filetype" },
