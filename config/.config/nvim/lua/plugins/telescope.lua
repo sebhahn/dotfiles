@@ -39,20 +39,42 @@ return {
       local actions = require("telescope.actions")
 
       telescope.setup({
-          defaults = {
+          -- ivy: panel at the bottom, prompt above the list, best match first
+          defaults = require("telescope.themes").get_ivy({
             path_display = {"smart"},
             preview = {
               treesitter = false,
             },
             mappings = {
               i = {
+                ["<C-u>"] = false, -- clear the prompt instead of scrolling the preview
+                ["<M-p>"] = require("telescope.actions.layout").toggle_preview,
+                ["<Esc>"] = actions.close, -- skip telescope's normal mode
                 ["<C-k>"] = actions.move_selection_previous,
                 ["<C-j>"] = actions.move_selection_next,
                 ["<C-q>"] = actions.send_selected_to_qflist + actions.open_qflist,
               },
             },
-          },
+            -- telescope's defaults, plus hidden files and trimmed indentation
+            vimgrep_arguments = {
+              "rg",
+              "--color=never",
+              "--no-heading",
+              "--with-filename",
+              "--line-number",
+              "--column",
+              "--smart-case",
+              "--hidden",
+              "--glob=!.git",
+              "--trim",
+            },
+          }),
           pickers = {
+            buffers = {
+              mappings = {
+                i = { ["<C-d>"] = actions.delete_buffer },
+              },
+            },
             find_files = {
               find_command = { "rg", "--files", "--hidden", "-g", "!.git" },
             },
